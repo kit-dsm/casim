@@ -2,6 +2,72 @@
 
 Plan: `docs/ijpe/plan.md`. Newest entry first.
 
+## 2026-11-21: P4.1, the four reaction policies of the week
+
+**Done.** `scenarios/ijpe_week/decisions/` has `no_reaction`, `append_only`,
+`submitted` and `rolling` (run with `decisions=<name>`); `edd` and `fifo`
+stay the pull policies. All four are push policies built only from scope,
+commitment and triggers. A PlanOnly decision `batch` puts arriving orders into
+their recorded tours, routes them (U-shape) and schedules them (EDD) after
+each present picker's committed queue. In the first three policies `plan`
+(ORSP, at `PickerArrival`, `freeze_from: pending`, CommitAll) schedules every
+unstarted tour by EDD at the shift start and commits it; tours left at 14:30
+are replanned the next morning. No reaction has nothing more. Append only adds
+`replan` at `TruckDisruption` and `OrderArrival` with `freeze_from: planned`
+and CommitAll; that scope leaves nothing to rebuild, so setup refuses a solver
+("no exposed work") and the decision is solver-free: it commits the drafts
+where `batch` appended them. This is the composition check of P4.1, with the
+hand-derived test `test_append_only_commits_a_draft_where_it_was_planned`. The
+submitted policy adds `replan_due` (`TruckDisruption`) and `replan_arrival`
+(`OrderArrival`, only while a draft waits, so not at the daily release), both
+`freeze_from: pending` and CommitAll. Rolling has one ORSP `replan` at
+`PickerArrival`, `PickerIdle` and both disruption triggers, `freeze_from:
+pending`, `SchedulingCommitmentPolicy(n_jobs: 1, per_resource: true)`. All
+decisions use `start_times: forecast`, so a committed tour starts when its
+picker is free. Without a disruption, no reaction, append only and the
+submitted policy give the same run.
+
+**Results.** Seed 0, baseline and Scenario 2 at full volume
+(`S2_v5_fixed`, 34 affected orders); late counts include orders open at the
+end; carried over means completed on a later day or never; decision counts are
+those of the decision at the disruption (Thursday 09:30).
+
+| Policy | Run | Late (all) | Affected late | Carried over | Run time | At the disruption |
+|---|---|---:|---:|---:|---:|---|
+| No reaction | baseline | 32 | | 22 | 17 s | |
+| No reaction | S2 V5 | 52 | 21 | 22 | 17 s | no decision |
+| Append only | baseline | 32 | | 22 | 22 s | |
+| Append only | S2 V5 | 52 | 21 | 22 | 23 s | kept 149, nothing changed or committed |
+| Submitted | baseline | 32 | | 22 | 26 s | |
+| Submitted | S2 V5 | 39 | 14 | 15 | 26 s | kept 13, changed 136, cancelled 0, created 0 |
+| Rolling | baseline | 0 | | 0 | 22 s | |
+| Rolling | S2 V5 | 18 | 17 | 0 | 25 s | kept 13, changed 135, cancelled 0, created 0, 13 committed |
+
+No policy cancels or creates a tour at the disruption: tours hold one order
+each, so a revised tour keeps its identity. Append only equals no reaction in
+Scenario 2 because a changed due date leaves no draft to commit. The order
+arrival path was checked on Scenario 4 at V = 1 (12 affected orders): no
+reaction leaves the moved orders as drafts until Thursday's plan (12 of 12
+late), append only commits them at 06:30 behind the queues (12 of 12 late,
+carry-over 22 instead of 29), the submitted policy moves them forward (0 of
+12 late, 272 tours changed). Rolling commits 1,414 tours over about 226
+decisions, one per picker and decision.
+
+**Findings.** (1) The push baseline is not the pull baseline: committing the
+whole day at 05:30 with mean times leaves 32 orders late and 22 carried over,
+spread over Monday to Friday, while rolling and the EDD pull have none. A
+committed timetable cannot shift tours to a picker who finishes early. The
+paired comparison of P4.2 therefore needs each policy's own baseline. (2) Core
+limit, not changed (core frozen): a decision that may rebuild scheduled tours
+still counts their old planned ends in the pickers' availability
+(`StateAdapter.available_from` takes every scheduled tour, revisable or not),
+so the scheduler plans the rebuilt tours behind the old queue. With forecast
+start times this moves no start; it only biases which picker the EDD list
+scheduler prefers. With binding start times the rebuilt tours would wait
+until those late starts, which is why the policies use forecast. Fixing it
+means excluding rebuildable tours from `available_from` (a core change, to be
+decided).
+
 ## 2026-11-21: Generated week G3 against the recorded week, fixed roster
 
 **Rerun** of the G3 comparison of the entry below with the roster without

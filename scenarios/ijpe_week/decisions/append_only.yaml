@@ -1,0 +1,92 @@
+# Push, append only (P4.1 of docs/ijpe/plan.md). "batch" puts the
+# orders that arrive (the daily release, an injected or a moved order) into
+# their recorded tours (one per order), routes them (U-shape) and schedules
+# them (EDD) after the committed queue of each present picker, and commits
+# nothing. "plan" is the shift-start plan: when the pickers arrive it schedules
+# every unstarted tour (drafts and tours carried over from the day before) by
+# EDD onto the present pickers, keeping the routes, and commits it.
+# Append only (full commitment, no cancellation): at a disruption "replan"
+# commits the drafts where "batch" placed them, at the end of the queues, and
+# may revise no tour (freeze_from: planned; a decision without a solver, since
+# there is nothing it may rebuild). A changed due date therefore changes no
+# tour until the next shift-start plan.
+#
+# Forecast start times: a committed tour starts as soon as its picker is free,
+# so the queue order is the plan. A decision that may rebuild scheduled tours
+# still counts their old planned ends in the pickers' availability
+# (StateAdapter.available_from), so the rebuilt tours are planned after the old
+# queue; with forecast start times this moves no start, it only changes which
+# picker the scheduler prefers (docs/ijpe/status.md).
+batch:
+  problem_class: OBRSP
+  state_information:
+    orders: true
+    pick_lists: false
+    tours: [scheduled, pending, started]    # frozen; they set when each picker is free
+    resources: [idle, reserved, busy]
+  scope:
+    freeze_from: planned
+    frozen_accepts: none
+  start_times: forecast
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo: ${cosy_repo}
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.PlanOnlyPolicy
+  precedence: 0
+  triggers:
+  - OrderArrival
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrOrdersCondition
+    threshold: 1
+plan:
+  problem_class: ORSP
+  state_information:
+    orders: false
+    pick_lists: false
+    tours: [planned, scheduled, pending, started]
+    resources: [idle, reserved, busy]
+  scope:
+    freeze_from: pending
+    frozen_accepts: none
+  start_times: forecast
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo:
+      components:
+      - casim.pipelines.problem_based_template.InstanceLoader
+      - casim.pipelines.problem_based_template.OrdersProvider
+      - casim.pipelines.problem_based_template.PickListProvider
+      - casim.pipelines.subproblems.picker_routing.PlannedRoutes
+      - casim.pipelines.subproblems.scheduling.EDDScheduler
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.CommitAllPolicy
+  precedence: 10
+  triggers:
+  - PickerArrival
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrPickersCondition
+    threshold: 1
+replan:
+  problem_class: ORSP
+  state_information:
+    orders: false
+    pick_lists: false
+    tours: [planned, scheduled, pending, started]
+    resources: [idle, reserved, busy]
+  scope:
+    freeze_from: planned
+    frozen_accepts: none
+  start_times: forecast
+  # No solver: under freeze_from: planned no exposed tour may be rebuilt, so a
+  # scheduler would have nothing to solve (setup refuses it). The decision only
+  # commits the drafts as they are.
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.CommitAllPolicy
+  precedence: 20
+  triggers:
+  - TruckDisruption
+  - OrderArrival
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrPickersCondition
+    threshold: 1

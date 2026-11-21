@@ -16,6 +16,7 @@ from ware_ops_algos.algorithms import (
     BatchObject, Job, ScheduledJob, SchedulingSolution, WarehouseOrder,
 )
 from ware_ops_algos.algorithms.routing.patrol import all_aisles_patrol_route
+from ware_ops_algos.planning.commands import CommitTour
 from ware_ops_algos.planning.lifecycle import Accepts, ResourceStates, TourStates
 from ware_ops_algos.planning.scope import RevisionScope, StateInformation
 
@@ -77,13 +78,13 @@ def _state(tmp_path, scheduled):
     return state, dict(zip("ABC", ids))
 
 
-def _replan(state, scope, commitment):
+def _replan(state, scope, commitment, solver=True):
     adapter = StateAdapter(
         StateInformation(tours=frozenset({TourStates.PLANNED, TourStates.SCHEDULED}),
                          resources=frozenset({ResourceStates.IDLE, ResourceStates.RESERVED})),
         scope)
-    engine = DecisionEngine({"replan": EarliestDueDate()},
-                            {"replan": SolutionRanker("makespan")},
+    engine = DecisionEngine({"replan": EarliestDueDate()} if solver else {},
+                            {"replan": SolutionRanker("makespan")} if solver else {},
                             {"replan": commitment})
     result = engine.on_trigger(adapter.transform_state(state, "replan", "ORSP"))
     apply(state, result.commands)
@@ -108,6 +109,27 @@ def test_append_only_keeps_every_committed_tour(tmp_path):
     starts = {n: state.tour_manager.get_tour(t).planned_start for n, t in tours.items()}
     commands = _replan(state, RevisionScope(TourStates.PLANNED, Accepts.NONE), CommitAllPolicy())
     assert commands == ()
+    assert _summary(state, tours) == ({"A": "scheduled", "B": "scheduled", "C": "scheduled"},
+                                      "ABC")
+    assert {n: state.tour_manager.get_tour(t).planned_start for n, t in tours.items()} == starts
+
+
+def test_append_only_commits_a_draft_where_it_was_planned(tmp_path):
+    # scenarios/ijpe_week/decisions/append_only.yaml: A and B are committed, C
+    # is a draft behind them (a new order "batch" appended). The append-only
+    # scope sees the planned tour but may rebuild nothing, so the decision has
+    # no solver and only commits: C joins the queue after B at its planned
+    # start, although its order is now due first, and A and B do not move.
+    state, tours = _state(tmp_path, scheduled=2)
+    starts = {n: state.tour_manager.get_tour(t).planned_start for n, t in tours.items()}
+    adapter = StateAdapter(
+        StateInformation(tours=frozenset({TourStates.PLANNED, TourStates.SCHEDULED})),
+        RevisionScope(TourStates.PLANNED, Accepts.NONE))
+    snapshot = adapter.transform_state(state, "replan", "ORSP")
+    assert rebuildable_tours(snapshot.dynamic_warehouse_info.plan) == ()
+    commands = _replan(state, RevisionScope(TourStates.PLANNED, Accepts.NONE),
+                       CommitAllPolicy(), solver=False)
+    assert commands == (CommitTour(tour_id=tours["C"]),)
     assert _summary(state, tours) == ({"A": "scheduled", "B": "scheduled", "C": "scheduled"},
                                       "ABC")
     assert {n: state.tour_manager.get_tour(t).planned_start for n, t in tours.items()} == starts
