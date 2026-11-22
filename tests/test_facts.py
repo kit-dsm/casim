@@ -42,6 +42,8 @@ def test_tour_table_has_setup_route_start_end_and_distance(outputs):
     assert (tour.commit_time, tour.start, tour.setup_end, tour.end, tour.distance, tour.lines) == (
         0, 0, 0, 39, 38, 1)
     assert tour.order_ids == "0"
+    # C15: the forecast at commitment; without disturbances it is what happened.
+    assert (tour.committed_start, tour.committed_end) == (0, 39)
 
 
 def test_order_table_has_tour_completion_and_span(outputs):

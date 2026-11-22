@@ -71,12 +71,16 @@ class StateAdapter:
 
         tour_views = tuple(self._tour_view(state, tour) for tour in tours)
         residual = self._residual_orders(state, tours, tour_views)
+        # A resource is free after its committed tours that the decision must
+        # keep; a tour it may rebuild is planned again and holds no time (C14).
         available_from = {
-            resource.id: max([now, *(tour.planned_end or now for tour in tours
+            resource.id: max([now, *(tour.planned_end or now
+                                     for tour, view in zip(tours, tour_views)
                                      if tour.assigned_resource == resource.id
                                      and tour.status in (TourStates.SCHEDULED,
                                                          TourStates.PENDING,
-                                                         TourStates.STARTED))])
+                                                         TourStates.STARTED)
+                                     and view.accepts is not Accepts.REBUILD)])
             for resource in selected
         }
         plan = PlanView(

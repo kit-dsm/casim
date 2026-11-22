@@ -135,6 +135,26 @@ def test_append_only_commits_a_draft_where_it_was_planned(tmp_path):
     assert {n: state.tour_manager.get_tour(t).planned_start for n, t in tours.items()} == starts
 
 
+@pytest.mark.parametrize("freeze_from, free_after", [
+    (TourStates.SCHEDULED, "C"),   # A, B, C are kept: the picker is free after C
+    (TourStates.PENDING, None),    # A, B, C may be rebuilt: the picker is free now
+])
+def test_availability_counts_only_tours_the_decision_keeps(tmp_path, freeze_from, free_after):
+    # C14: a tour the decision may rebuild is planned again, so its old planned
+    # end must not delay the picker; before, a replanned queue started behind
+    # itself.
+    state, tours = _state(tmp_path, scheduled=3)
+    adapter = StateAdapter(
+        StateInformation(tours=frozenset({TourStates.PLANNED, TourStates.SCHEDULED}),
+                         resources=frozenset({ResourceStates.IDLE, ResourceStates.RESERVED})),
+        RevisionScope(freeze_from, Accepts.NONE))
+    plan = adapter.transform_state(state, "replan", "ORSP").dynamic_warehouse_info.plan
+    expected = (state.tour_manager.get_tour(tours[free_after]).planned_end
+                if free_after else state.current_time)
+    assert plan.available_from[0] == expected
+    assert expected > state.current_time or free_after is None
+
+
 def test_replan_unstarted_revises_committed_tours_in_place(tmp_path):
     state, tours = _state(tmp_path, scheduled=3)
     _replan(state, RevisionScope(TourStates.PENDING, Accepts.NONE), CommitAllPolicy())

@@ -4,7 +4,9 @@
 
 - ``tours.csv``: one row per committed tour, also one that never started:
   ``tour_id``, ``picker_id``, ``status`` at the end, ``commit_time``,
-  ``planned_start`` (of the route, as last planned), ``start`` (of the
+  ``committed_start`` and ``committed_end`` (the planned times when it was
+  committed: the forecast a promise rests on), ``planned_start`` (of the
+  route, as last planned), ``start`` (of the
   setup, at dispatch), ``setup_end`` (start of the route), ``end``, ``setup`` (s, as
   executed; the resource's setup time for a tour that never started),
   ``route_distance`` (planned), ``distance`` (walked), ``lines`` (picked),
@@ -32,7 +34,8 @@ from casim.events.operational_events import PickComplete, TourEnd, TourStart, Tr
 from casim.simulation_engine.event_logger import EventLogger
 
 FACTS_DIR = "facts"
-TOUR_COLUMNS = ("tour_id", "picker_id", "status", "commit_time", "planned_start", "start",
+TOUR_COLUMNS = ("tour_id", "picker_id", "status", "commit_time", "committed_start",
+                "committed_end", "planned_start", "start",
                 "setup_end", "end", "setup", "route_distance", "distance", "lines",
                 "orders_at_start", "order_ids")
 ORDER_COLUMNS = ("order_id", "affected", "release_time", "due_date", "lines", "tour_id", "tour_start",
@@ -47,6 +50,7 @@ class FactsRecorder(EventLogger):
         self.picks: list[dict] = []
         self.tours: dict[int, dict] = {}
         self.commit_time: dict[int, float] = {}
+        self.committed: dict[int, tuple] = {}  # tour -> planned (start, end) at commit
         self._walk: dict[int, list[float]] = {}  # tour -> [walk start, distance so far]
 
     def on_decision(self, problem_class, result, state_snapshot, sim) -> None:
@@ -56,6 +60,7 @@ class FactsRecorder(EventLogger):
             if (tour.tour_id not in self.commit_time
                     and tour.status not in (TourStates.PLANNED, TourStates.CANCELLED)):
                 self.commit_time[tour.tour_id] = sim.state.current_time
+                self.committed[tour.tour_id] = (tour.planned_start, tour.planned_end)
 
     def on_event(self, event, sim) -> None:
         if isinstance(event, TourStart):
@@ -124,6 +129,8 @@ class FactsRecorder(EventLogger):
             rows.append({
                 "tour_id": tour.tour_id, "picker_id": tour.assigned_resource,
                 "status": tour.status.value, "commit_time": self.commit_time[tour.tour_id],
+                "committed_start": self.committed[tour.tour_id][0],
+                "committed_end": self.committed[tour.tour_id][1],
                 "planned_start": tour.planned_start,
                 "start": executed.get("start"), "setup_end": executed.get("setup_end"),
                 "end": executed.get("end"),
