@@ -19,7 +19,10 @@ parameter of ``source`` in ``scenario.yaml``:
   minus the staging time, on its day; ``profile`` names the share of stores per
   slot in ``profiles`` (``null``: equally likely slots), or is ``bucket``: due
   at the end of the hour of the order's recorded completion (the submitted rule,
-  feasible by construction, a reference only);
+  feasible by construction, a reference only); ``salt`` (optional) draws
+  another plan of the same kind: the hash reads ``salt|store`` instead of the
+  store, so the stores fall into other slots (departure plan as an uncertain
+  input);
 - ``roster``: per day, ``pickers`` pickers arrive at the shift start, take the
   breaks and leave at the shift end (each departure waits for the running tour);
 - ``times``: the realized line and setup times drawn from the fit with ``seed``,
@@ -181,7 +184,8 @@ class ScenarioSource:
             elif arrival.order.due_date is None:
                 midnight = np.floor(arrival.time / DAY_S) * DAY_S
                 store = self.order_attributes.get(order_id, {}).get(self.due_dates["attribute"])
-                slot = store_slot(store, len(hours), shares)
+                salt = self.due_dates.get("salt")
+                slot = store_slot(store if salt is None else f"{salt}|{store}", len(hours), shares)
                 arrival.order.due_date = midnight + hours[slot] * 3600.0 - staging
         for rule in self.disruptions.values():
             if rule["type"] == "due_change":

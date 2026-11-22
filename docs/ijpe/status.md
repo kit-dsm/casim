@@ -2,6 +2,26 @@
 
 Plan: `docs/ijpe/plan.md`. Newest entry first.
 
+## 2026-11-22: Study design proposal, policy search over the planning system
+
+**Proposed** (`docs/ijpe/study_design.md`, not yet decided by the user): replace
+the four-policy comparison of P4.1 by a search over the planning system's
+settings (reaction, work handed out ahead, recall) with two objectives, truck
+waiting at 40 EUR per hour and how early and how accurately a truck's ready
+time can be promised, over drawn departure plans. MVP of 84 week runs (three
+plans, two seeds): reacting is worth 80 to 110 EUR per S2 event; the efficient
+policies are pull, 60 min handed out with recall and the whole shift with
+recall (30 to 96 EUR per event at 34 orders, promise lead about 1 to 5.5 h).
+Findings on the way: the recorded picking order is unrelated to the WMS order
+number, the store and the order size, so FIFO is not the observed practice;
+today's sequence cannot be priced against synthetic departure plans.
+
+**Done.** `source.due_dates.salt` draws other plans of the same kind (default
+unchanged); `decisions/horizon.yaml` (EDD, `WindowCommitmentPolicy`, handed-out
+work never recalled) and `decisions/horizon_recall.yaml` (plus a recall
+decision at `TruckDisruption`). Open: lists stranded at shift end under the
+horizon policies; the `available_from` core limit for recall.
+
 ## 2026-11-21: P4.1, the four reaction policies of the week
 
 **Done.** `scenarios/ijpe_week/decisions/` has `no_reaction`, `append_only`,
