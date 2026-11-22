@@ -2,47 +2,26 @@
 
 Plan: `docs/ijpe/plan.md`. Newest entry first.
 
-## 2026-11-22: C14, C15 and the horizon policies' shift start
+## 2026-11-22: C14, availability counts only kept tours
 
-**Decision (user).** Both core changes of the study design are approved.
+**Decision (user).** The policy-search study proposed on 22 November is
+withdrawn: its predictability measure rewarded committing by construction, its
+policies (work handed out ahead, recall) were not observed practice, and its
+costs rested on the synthetic departure plan. Its documents, decisions files,
+the `due_dates.salt` option and the output column C15 are removed. The core
+bug found on the way is kept.
 
-**Done.** C14: `StateAdapter.available_from` counts only the committed tours
-a decision must keep; a tour it may rebuild no longer delays its picker
-(hand-derived test in `tests/test_replanning_policies.py`). C15:
-`facts/tours.csv` has `committed_start` and `committed_end`, the planned times
-at commitment (test in `tests/test_facts.py`). The horizon decisions files get
-`shift_start`, which moves lists handed out the day before and not started to
-the present pickers before `replan` hands out new ones.
+**Done.** C14: a decision that may rebuild committed tours counted their old
+planned ends as the time its pickers become free (`StateAdapter.available_from`),
+so a replanned queue started behind itself. It now counts only the committed
+tours the decision keeps. This concerns the "re-plan unstarted" policy of C6
+(`decisions=submitted`, `rolling`, first finding (2) of the P4.1 entry below).
+Hand-derived test in `tests/test_replanning_policies.py`.
 
 **Checked.** `compare-fast` and the full `compare` tier: every runnable case
 equal, the six IJPE replays and both week baselines included; the Henn cases,
 `walk__radar_wait_1` and the L1 and L3 benchmarks are not runnable here
-(instance data missing, as at base). pytest: 191 passed, 18 failed (the 13
-component smoke tests without CASOP data and the 5 tests of the untracked
-`tests/test_cli_explanations.py`). One horizon run (30 min, plan 1, S2 at
-V = 1, seed 0) that left 2 Thursday orders open now leaves none; 5 Thursday
-lists are picked on Friday morning instead. Its forecast at commitment misses
-the actual end by 19 min on average.
-
-## 2026-11-22: Study design proposal, policy search over the planning system
-
-**Proposed** (`docs/ijpe/study_design.md`, not yet decided by the user): replace
-the four-policy comparison of P4.1 by a search over the planning system's
-settings (reaction, work handed out ahead, recall) with two objectives, truck
-waiting at 40 EUR per hour and how early and how accurately a truck's ready
-time can be promised, over drawn departure plans. MVP of 84 week runs (three
-plans, two seeds): reacting is worth 80 to 110 EUR per S2 event; the efficient
-policies are pull, 60 min handed out with recall and the whole shift with
-recall (30 to 96 EUR per event at 34 orders, promise lead about 1 to 5.5 h).
-Findings on the way: the recorded picking order is unrelated to the WMS order
-number, the store and the order size, so FIFO is not the observed practice;
-today's sequence cannot be priced against synthetic departure plans.
-
-**Done.** `source.due_dates.salt` draws other plans of the same kind (default
-unchanged); `decisions/horizon.yaml` (EDD, `WindowCommitmentPolicy`, handed-out
-work never recalled) and `decisions/horizon_recall.yaml` (plus a recall
-decision at `TruckDisruption`). Open: lists stranded at shift end under the
-horizon policies; the `available_from` core limit for recall.
+(instance data missing, as at base).
 
 ## 2026-11-21: P4.1, the four reaction policies of the week
 
