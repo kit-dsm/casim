@@ -85,9 +85,9 @@ per tour, U-shape routes, the recorded roster).
 - **Promise error**: per truck, actual ready time minus the ready time promised
   at that moment. The promise is CASIM's own queue projection with mean
   durations (the picker finishes the running tour, then the tours queued before
-  this one, then this one). The MVP rebuilds it from `facts/tours.csv`; the full
-  study should write the planned times at commitment, which the tracker already
-  keeps (`Tracker.committed_times`), into the outputs.
+  this one, then this one). `facts/tours.csv` holds it as `committed_end`, the
+  planned end when the tour was committed (C15); the MVP still rebuilt it from
+  the executed tours with mean durations.
 
 ### Method
 
@@ -163,21 +163,18 @@ replaces the policy comparison and the cost section.
 
 ## 7. What it needs
 
-1. **Stranded lists at shift end.** The horizon policies hand a list to a picker
-   who leaves before it is done; one or two orders per run stay open (outside
-   the scored window, but visible in carry-over). The fix is a recall at the
-   shift end or not handing out what cannot finish before it; to be decided.
-2. **Core limit for recall.** A decision that may rebuild handed-out tours counts
-   their old planned ends in the pickers' availability
-   (`StateAdapter.available_from`), which biases the recall policies' picker
-   choice. Fixing it is a small core change and needs the user's approval.
-3. **Promise output.** Write `Tracker.committed_times` into the outputs (small
-   change in `src/casim/outputs`, core), or keep the rebuilt promise and state it.
-4. **From the partner.** The departure plan of one day (then today's practice
+1. **Done after the MVP** (22 November): lists handed out the day before and
+   not started go to the present pickers at the next shift start (decision
+   `shift_start` in both horizon files), so no order stays open at the end; the
+   availability of a decision that may rebuild handed-out tours counts only the
+   tours it keeps (C14); the forecast at commitment is written to
+   `facts/tours.csv` (C15). The MVP numbers above were made before these
+   changes and are to be rerun.
+2. **From the partner.** The departure plan of one day (then today's practice
    can be priced, and the drawn plans checked against it); how often an early
    request occurs per year (break-even); what an earlier promise to a driver is
    worth, if they can say (otherwise the curve is the result).
-5. **Code in this checkout, uncommitted.** `scenarios/ijpe_week/source.py`
-   (`due_dates.salt`), `scenarios/ijpe_week/decisions/horizon.yaml` and
-   `horizon_recall.yaml`. The MVP's scripts and outputs are in a scratch folder
-   outside the repository.
+3. **Code.** `source.due_dates.salt` in `scenarios/ijpe_week/source.py`, the
+   decisions files `horizon` and `horizon_recall`. The MVP's analysis scripts
+   and outputs are in a scratch folder outside the repository; the full study
+   needs them as a committed script that writes aggregates only.

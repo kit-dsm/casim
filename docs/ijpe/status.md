@@ -2,6 +2,28 @@
 
 Plan: `docs/ijpe/plan.md`. Newest entry first.
 
+## 2026-11-22: C14, C15 and the horizon policies' shift start
+
+**Decision (user).** Both core changes of the study design are approved.
+
+**Done.** C14: `StateAdapter.available_from` counts only the committed tours
+a decision must keep; a tour it may rebuild no longer delays its picker
+(hand-derived test in `tests/test_replanning_policies.py`). C15:
+`facts/tours.csv` has `committed_start` and `committed_end`, the planned times
+at commitment (test in `tests/test_facts.py`). The horizon decisions files get
+`shift_start`, which moves lists handed out the day before and not started to
+the present pickers before `replan` hands out new ones.
+
+**Checked.** `compare-fast` and the full `compare` tier: every runnable case
+equal, the six IJPE replays and both week baselines included; the Henn cases,
+`walk__radar_wait_1` and the L1 and L3 benchmarks are not runnable here
+(instance data missing, as at base). pytest: 191 passed, 18 failed (the 13
+component smoke tests without CASOP data and the 5 tests of the untracked
+`tests/test_cli_explanations.py`). One horizon run (30 min, plan 1, S2 at
+V = 1, seed 0) that left 2 Thursday orders open now leaves none; 5 Thursday
+lists are picked on Friday morning instead. Its forecast at commitment misses
+the actual end by 19 min on average.
+
 ## 2026-11-22: Study design proposal, policy search over the planning system
 
 **Proposed** (`docs/ijpe/study_design.md`, not yet decided by the user): replace
