@@ -6,9 +6,6 @@ from pathlib import Path
 
 import pytest
 from omegaconf import OmegaConf
-from ware_ops_algos.domain_models import (
-    ClassPickTime, EmpiricalProcessingTimes, RecordedPickingPlan, pick_time,
-)
 
 from casim.events.operational_events import (
     OrderArrival, OrderStreamClosed, PickerArrival, PickerDeparture, TruckDisruption,
@@ -68,7 +65,7 @@ def test_the_stream_releases_each_order_at_its_time_and_knows_none_before(data):
         (1, 5.5 * H), (2, 5.5 * H), (3, 29.5 * H), (4, 29.5 * H)]
     assert [e.time for e in events if isinstance(e, OrderStreamClosed)] == [29.5 * H]
     assert source.order_attributes[4] == {"customer": "east"}
-    tours = domain.information.require("recorded_plan", RecordedPickingPlan).tours
+    tours = domain.information.processes["recorded_plan"].tours
     assert [line.pick_node for line in tours[0].lines] == [A, B]
 
 
@@ -109,16 +106,11 @@ def test_disruptions_due_dates_roster_and_times(data):
     assert [(e.time, e.duration) for e in leaves] == [
         (8.5 * H, 1800.0), (14.5 * H, None), (32.5 * H, 1800.0), (38.5 * H, None)]
     assert [e.time for e in events if isinstance(e, OrderStreamClosed)] == [29.5 * H]
-    # Times: the truth covers the injected orders; the pickers plan with the
-    # belief's expectations, by quantity class, and with no second line time.
+    # Times: the truth covers the injected orders; the pickers plan with the means.
     assert domain.truth.setup_s[0][0] == 215 and (900, 20, 4) in domain.truth.line_s
-    belief = domain.information.require("processing_times", EmpiricalProcessingTimes)
-    picker = domain.resources.resources[0]
-    assert picker.tour_setup_time == belief.expected_setup_s == 200.0
-    assert picker.pick_time_model == belief.expected_pick_time() == ClassPickTime(
-        (6, 12, 24), (10.0, 20.0, 30.0, 40.0))
-    assert [pick_time(picker, q) for q in (1, 7, 13, 30)] == [10.0, 20.0, 30.0, 40.0]
-    assert picker.time_per_pick is None
+    assert domain.resources.resources[0].tour_setup_time == 200.0
+    assert domain.resources.resources[0].pick_time_model.means_s == (10.0, 20.0, 30.0, 40.0)
+    assert domain.resources.resources[0].time_per_pick is None
 
 
 def test_an_unknown_disruption_and_a_leftover_exogenous_block_are_refused(data):

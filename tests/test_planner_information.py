@@ -40,9 +40,7 @@ def test_waiting_information_crosses_decision_boundary_without_future_orders(tmp
     prepared.reset()
     done, snapshot = sim.run()
     assert not done
-    # Immutable, so shared with the state rather than copied.
-    assert snapshot.information is sim.state.information
-    assert isinstance(snapshot.information.processes, tuple)
+    assert snapshot.information is not sim.state.information
     assert isinstance(snapshot.information, BaseDomainObject)
     assert snapshot.information.get_type_value() == card.information["type"]
     assert snapshot.information.require(

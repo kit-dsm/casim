@@ -4,9 +4,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from ware_ops_algos.algorithms import NodeType, RouteNode
-from ware_ops_algos.domain_models import (
-    EmpiricalProcessingTimes, Order, PlannerInformation, pick_time,
-)
+from ware_ops_algos.domain_models import Order, pick_time
 from ware_ops_algos.planning.lifecycle import TourStates
 from casim.domain_objects.tour_model import TourPlanningState
 from casim.domain_objects.sim_domain import ReconsiderReason
@@ -63,40 +61,6 @@ class OrderStreamClosed(Event):
         state.done_flag = True
         state.information_version += 1
         return [ActiveTourOpportunity(self.time)]
-
-
-class PlannerInformationUpdate(Event):
-    """A new forecast: the planner's belief is replaced by ``information``.
-
-    The event changes the belief only, never the warehouse, the plan or the
-    process truth. The information version moves, so a decision that solves
-    only on new information solves again, and the next snapshot holds the new
-    object (``StateAdapter`` shares it, caches nothing).
-
-    A processing-time belief (``EmpiricalProcessingTimes``) cannot be added,
-    removed or changed this way: the resources' expected times
-    (``pick_time_model``, ``tour_setup_time``) are derived from it at setup, and
-    replacing only the belief would leave the planners on the old times.
-    """
-
-    def __init__(self, time: float, information: PlannerInformation):
-        super().__init__(time)
-        self.information = information
-
-    def handle(self, state: State) -> list[Event]:
-        def processing_times(information):
-            return {name: model for name, model in
-                    (information.processes if information is not None else ())
-                    if isinstance(model, EmpiricalProcessingTimes)}
-
-        if processing_times(state.information) != processing_times(self.information):
-            raise ValueError(
-                f"PlannerInformationUpdate at {self.time} changes a processing-time belief; "
-                "the resources' expected times derive from it at setup and are not updated "
-                "during a run (docs/stochastic_processes.md)")
-        state.information = self.information
-        state.information_version += 1
-        return []
 
 
 class Reconsider(Event):

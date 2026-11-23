@@ -52,7 +52,3 @@ information:
       features:
         - {name: type, value: recorded_picking_plan}
         - {name: tours}
-    - name: processing_times    # the planner's predictive model of line and setup times
-      features:
-        - {name: type, value: empirical_processing_times}
-        - {name: order_sd}

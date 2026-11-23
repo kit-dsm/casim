@@ -3,10 +3,9 @@
 The state's warehouse W holds, besides layout, orders and resources, the
 truth of the processes the simulator executes. A source may fix in W_0 how
 long each order line and each setup of a picker actually take, for example
-drawn from a generating process model with a replication seed (``drawn``).
-Execution takes the time from here; planning uses the resource's time model
-(``tour_setup_time``, ``pick_time``), the expectations of the planner's
-predictive model in ``PlannerInformation``. The decision snapshot never
+drawn from distributions with a replication seed. Execution takes the time
+from here; planning uses the resource's time model (``tour_setup_time``,
+``pick_time``), which is the planner's belief. The decision snapshot never
 contains the truth (``StateAdapter``), so no decision plans with realized
 times, and every policy of a replication meets the same times (common random
 numbers). Without a truth, execution uses the resource's time model, as
@@ -15,10 +14,12 @@ planning does.
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
-from ware_ops_algos.domain_models import EmpiricalProcessingTimes, RandomStreams, StreamPurpose
+import numpy as np
+from ware_ops_algos.domain_models import ClassPickTime
 
 LineKey = tuple[int, int, int]   # order, article, amount
 
@@ -58,27 +59,67 @@ class ProcessTruth:
         return float(times[taken])
 
 
-def drawn(model: EmpiricalProcessingTimes, streams: RandomStreams, orders: Iterable,
-          pickers: Iterable[int], first_setup_s: float) -> ProcessTruth:
-    """The realization of the generating ``model``: the time of every order
-    line and of every setup of a picker.
+@dataclass(frozen=True)
+class EmpiricalProcessingTimes:
+    """Model of line and setup times, resampled from observed seconds.
 
-    An order's lines are drawn together (``EmpiricalProcessingTimes.line_times``,
-    which keeps the order's correlation), from the order's own streams; a
-    picker gets a first setup of ``first_setup_s`` and then one drawn setup per
-    order, from its own stream. The streams must be of purpose
-    ``REALIZATION``: a prediction never yields the truth.
+    ``quantity_bounds``: upper bounds of the quantity classes; ``line_s``: per
+    class the observed line seconds; ``setup_s``: the observed setup seconds;
+    ``order_sd``: the spread of the order factor (``drawn``). Planning uses
+    its expected values, execution a realization drawn from it.
     """
-    assert streams.purpose is StreamPurpose.REALIZATION
+
+    quantity_bounds: tuple[float, ...]
+    line_s: tuple[tuple[float, ...], ...]
+    setup_s: tuple[float, ...]
+    order_sd: float = 0.0
+
+    @classmethod
+    def from_fit(cls, fit: Mapping) -> EmpiricalProcessingTimes:
+        return cls(tuple(fit["quantity_bounds"]), tuple(map(tuple, fit["line_s"])),
+                   tuple(fit["setup_s"]), float(fit.get("order_sd", 0.0)))
+
+    def expected_pick_time(self) -> ClassPickTime:
+        """The expected line time by class: the class mean (the factor has mean 1)."""
+        return ClassPickTime(self.quantity_bounds,
+                             tuple(float(np.mean(pool)) for pool in self.line_s))
+
+    @property
+    def expected_setup_s(self) -> float:
+        return float(np.mean(self.setup_s))
+
+
+def drawn(model: EmpiricalProcessingTimes, seed: int, key: int, orders: Iterable,
+          pickers: Iterable[int], first_setup_s: float) -> ProcessTruth:
+    """The realization of ``model``: the time of every order line and of every
+    setup of a picker.
+
+    A line's time is drawn from its quantity class with a stream seeded by
+    (seed, key, order) and one draw per position; a picker's setups from a
+    stream seeded by (seed, key, picker), after a first setup of
+    ``first_setup_s``. The lines of an order are slow or fast together: each is
+    multiplied by the order's factor, lognormal with mean 1 and standard
+    deviation ``order_sd``, from a stream of its own, so the line draws do not
+    change with it. Every policy of a replication therefore meets the same times.
+    """
     orders = list(orders)
+    bounds, pools = model.quantity_bounds, model.line_s
+    sigma = float(np.sqrt(np.log1p(model.order_sd ** 2)))
     line_s: dict[LineKey, tuple[float, ...]] = {}
     for order in orders:
-        times = model.line_times(streams, int(order.order_id),
-                                 [position.amount for position in order.order_positions])
-        for position, time in zip(order.order_positions, times):
+        uniforms = np.random.default_rng([seed, key, 1, int(order.order_id)]).random(
+            len(order.order_positions))
+        factor = 1.0 if sigma == 0.0 else float(np.exp(
+            np.random.default_rng([seed, key, 3, int(order.order_id)]).normal(
+                -sigma ** 2 / 2, sigma)))
+        for position, u in zip(order.order_positions, uniforms):
+            pool = pools[bisect_left(bounds, position.amount)]
             line = (int(order.order_id), int(position.article_id), int(position.amount))
-            line_s[line] = (*line_s.get(line, ()), time)
-    setup_s = {picker: (float(first_setup_s),
-                        *model.setup_times(streams, int(picker), len(orders)))
-               for picker in pickers}
+            line_s[line] = (*line_s.get(line, ()), factor * float(pool[int(u * len(pool))]))
+    setups = model.setup_s
+    setup_s = {}
+    for picker in pickers:
+        uniforms = np.random.default_rng([seed, key, 2, int(picker)]).random(len(orders))
+        setup_s[picker] = (float(first_setup_s),
+                           *(float(setups[int(u * len(setups))]) for u in uniforms))
     return ProcessTruth(line_s=line_s, setup_s=setup_s)
