@@ -19,10 +19,12 @@ never leaves; it takes breaks and setups like a login's picker.
 
 With ``non_picking=fitted`` the source builds W_0 from the day's fit
 (``scripts/ijpe/fit_non_picking.py``, fitted on the other study days):
-breaks are timed departures drawn per picker and window; the realized time of
-every order line and of every setup of a picker is fixed in the process
-truth (``casim.domain_objects.process_truth``), drawn from the fitted
-distributions with ``seed``; the resources plan with the means (setup, and
+breaks are timed departures drawn per picker and window; the fit is one
+process model of the line and setup times (``EmpiricalProcessingTimes``). As
+generating model it fixes the realized time of every order line and of every
+setup of a picker in the process truth (``casim.domain_objects.process_truth``),
+drawn with ``seed``; as predictive model it is the planner information
+``processing_times``, and the resources plan with its expectations (setup, and
 line time by quantity class, ``ClassPickTime``). A line's time is drawn from
 a stream seeded by seed, day and order (one draw per position), a picker's
 setups from a stream seeded by seed, day and picker, so every policy of a
@@ -36,12 +38,15 @@ from __future__ import annotations
 import copy
 import json
 from collections.abc import Iterator
+from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from ware_ops_algos.domain_models import ClassPickTime
+from ware_ops_algos.domain_models import (
+    EmpiricalProcessingTimes, InformationType, PlannerInformation, RandomStreams,
+)
 
 from casim.domain_objects.process_truth import drawn
 from casim.domain_objects.sim_domain import SimWarehouseDomain
@@ -113,15 +118,26 @@ def _day_key(day: str) -> int:
 
 
 def apply_fitted_times(domain: SimWarehouseDomain, fit: dict, seed: int, key: int, orders,
-                       pickers, first_setup_s: float) -> None:
-    """Truth: the realized line and setup times drawn from the fit. Belief: the
-    resources plan with the means (setup, and line time by quantity class)."""
-    domain.truth = drawn(fit, seed, key, orders, pickers, first_setup_s)
-    planning = ClassPickTime(tuple(fit["quantity_bounds"]),
-                             tuple(float(np.mean(pool)) for pool in fit["line_s"]))
+                       pickers, first_setup_s: float, line_scale: float = 1.0) -> None:
+    """The fit as process model of the line and setup times.
+
+    Truth: the realization of the generating model, whose line times are the
+    fit's times ``line_scale`` (a sensitivity; 1 by default). Belief: the fit
+    itself as planner information ``processing_times``; the resources plan
+    with its expectations, and ``time_per_pick`` is cleared, so that no
+    algorithm plans with a second, inconsistent line time.
+    """
+    belief = EmpiricalProcessingTimes.from_fit(fit)
+    generating = belief if line_scale == 1.0 else replace(belief, line_scale=line_scale)
+    domain.truth = drawn(generating, RandomStreams(seed, key), orders, pickers, first_setup_s)
+    information = domain.information or PlannerInformation(
+        InformationType.PROCESS_INFORMATION, {})
+    domain.information = information.with_process("processing_times", belief)
+    planning = belief.expected_pick_time()
     for picker in domain.resources.resources:
-        picker.tour_setup_time = float(np.mean(fit["setup_s"]))
+        picker.tour_setup_time = belief.expected_setup_s
         picker.pick_time_model = planning
+        picker.time_per_pick = None
 
 
 def draw_breaks(fit: dict, roster: dict[int, tuple[float, float]], seed: int, day: int
@@ -144,7 +160,8 @@ def draw_breaks(fit: dict, roster: dict[int, tuple[float, float]], seed: int, da
 def process_truth(fit: dict, seed: int, day: int, orders, pickers, first_setup_s: float):
     """The process truth of the fitted day: ``casim.domain_objects.process_truth.drawn``
     with the day as stream key."""
-    return drawn(fit, seed, day, orders, pickers, first_setup_s)
+    return drawn(EmpiricalProcessingTimes.from_fit(fit), RandomStreams(seed, day), orders,
+                 pickers, first_setup_s)
 
 
 class ScenarioSource:

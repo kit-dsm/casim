@@ -32,7 +32,6 @@ class StateAdapter:
         self._detached: dict[int, tuple] = {}
         # order_id -> (live order, its detached copy)
         self._detached_orders: dict[int, tuple] = {}
-        self._detached_information: tuple | None = None
         self._order_revision = 0
         forbidden = check_scope(state_information, scope)
         if forbidden:
@@ -125,8 +124,10 @@ class StateAdapter:
         """Seed the snapshot's deep copy with what need not be copied again.
 
         The layout, the articles and the storage never change during a run
-        and are shared (``State._SHARED_FIELDS``). The planner information is copied once and the copy reused
-        while the state holds the same object. A tour's batch and route
+        and are shared (``State._SHARED_FIELDS``). The planner information is
+        immutable and shared too: a new forecast replaces the state's object
+        (``PlannerInformationUpdate``), so a snapshot always holds the current
+        one and nothing is cached. A tour's batch and route
         change only by replacement or by an in-place change of a known order,
         so each is copied once and the copy reused until the tour holds
         another object or the state's order revision changes; an order
@@ -135,12 +136,8 @@ class StateAdapter:
         memo = {id(snapshot.layout): snapshot.layout,
                 id(snapshot.articles): snapshot.articles,
                 id(snapshot.storage): snapshot.storage}
-        information = snapshot.information
-        if information is not None:
-            if (self._detached_information is None
-                    or self._detached_information[0] is not information):
-                self._detached_information = (information, deepcopy(information))
-            memo[id(information)] = self._detached_information[1]
+        if snapshot.information is not None:
+            memo[id(snapshot.information)] = snapshot.information
         if self._order_revision != order_revision:
             # Known orders changed in place (a due date): copy them afresh.
             self._detached.clear()

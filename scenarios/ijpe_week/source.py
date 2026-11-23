@@ -22,8 +22,10 @@ parameter of ``source`` in ``scenario.yaml``:
   feasible by construction, a reference only);
 - ``roster``: per day, ``pickers`` pickers arrive at the shift start, take the
   breaks and leave at the shift end (each departure waits for the running tour);
-- ``times``: the realized line and setup times drawn from the fit with ``seed``,
-  and the pickers plan with the means.
+- ``times``: the fit as process model (``apply_fitted_times``): the realized
+  line and setup times are drawn from it with ``seed``, and the pickers plan
+  with its expectations; ``line_scale`` (default 1) multiplies the realized
+  line times only (the generating model), for the sensitivity of P4.5.
 
 Orders are selected by ``{list: <name>}`` (``lists.csv``) or ``{ids: [...]}``,
 optionally only those released on a ``day``. Every order a disruption moves,
@@ -129,7 +131,8 @@ class ScenarioSource:
                 known.add(article)
                 articles.articles.append(Article(article_id=article))
         storage.build_article_location_mapping()
-        tours = list(self.domain.information.processes["recorded_plan"].tours)
+        tours = list(self.domain.information.require("recorded_plan",
+                                                     RecordedPickingPlan).tours)
         for order_id in ids:
             order = Order(order_id=order_id, order_date=time,
                           due_date=self.at(rule["due"]) if "due" in rule else None)
@@ -140,7 +143,8 @@ class ScenarioSource:
             tours.append(RecordedTour(tour_id=max((t.tour_id for t in tours), default=-1) + 1,
                                       picker_id=-1, lines=tuple(
                                           RecordedLine(order_id, a, node) for a, _, node in lines)))
-        self.domain.information.processes["recorded_plan"] = RecordedPickingPlan(tuple(tours))
+        self.domain.information = self.domain.information.with_process(
+            "recorded_plan", RecordedPickingPlan(tuple(tours)))
         return set(ids)
 
     def _due_change(self, rule, arrivals) -> set[int]:
@@ -205,16 +209,15 @@ class ScenarioSource:
                                  for a, b in breaks]
                 self._events.append(PickerDeparture(midnight + end, picker))
 
-        # Times: drawn from the fit; the pickers plan with the means.
+        # Times: drawn from the fit, the realized line times scaled by line_scale
+        # (P4.5); the pickers plan with the unscaled fit's expectations.
         fit = json.loads((self.data_dir / self.times["fit"]).read_text())
         apply_fitted_times(self.domain, fit, int(self.times["seed"]),
                            int(self.epoch.strftime("%Y%m%d")),
                            [a.order for a in arrivals.values()],
                            [p.id for p in self.domain.resources.resources],
-                           float(self.times.get("first_setup_s", np.mean(fit["setup_s"]))))
-        means = [float(np.mean(pool)) for pool in fit["line_s"]]
-        for picker in self.domain.resources.resources:
-            picker.time_per_pick = float(np.mean(means))
+                           float(self.times.get("first_setup_s", np.mean(fit["setup_s"]))),
+                           line_scale=float(self.times.get("line_scale", 1.0)))
 
         self.affected_order_ids = frozenset(affected)
         self._events += arrivals.values()

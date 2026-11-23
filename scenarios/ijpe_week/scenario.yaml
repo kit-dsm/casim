@@ -44,4 +44,5 @@ source:
     fit: ../non_picking/week.json       # scripts/ijpe/fit_non_picking.py
     seed: 0
     first_setup_s: 215.0
+    line_scale: 1.0                     # sensitivity (P4.5): realized line times x scale, planning unchanged
   disruptions: {}                       # variants add them (source.py)
