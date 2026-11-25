@@ -366,6 +366,4 @@ Middendorf, Noeth and Dessouky (2005), Transportation Science 39(3); Vieira, Her
 (2003), Journal of Scheduling 6; Powell (2019), EJOR 275(3); Ulmer, Goodson, Mattfeld and Thomas
 (2020), EURO Journal on Transportation and Logistics 9; Ichoua, Gendreau and Potvin (2000),
 Transportation Science 34(4); Sahin, Narayanan and Robinson (2013), IJPR 51; Henn (2012),
-Computers & Operations Research 39. The design discussion of forecasting and optimisation under
-uncertainty (Sellmann and co-authors, Birge, Kleywegt et al., Elmachtoub and Grigas, Bertsimas
-and Kallus) is in the separate document "Forecasting and uncertainty in CASIM".
+Computers & Operations Research 39.
