@@ -234,7 +234,9 @@ Every further column is a selector, a dotted key of the configuration (for examp
 | `casop_static` | The seven CASOP benchmark sets as static instances (benchmark L1) |
 | `henn2012` | Henn's (2012) online batching experiments (benchmark L2) |
 | `oobp` | The online order batching benchmark of Gil-Borrás et al. (2020) (benchmark L3) |
-| `ijpe` | The IJPE grocery-retailer study (see `docs/ijpe/plan.md`); the submitted version is on the tag `archive/scenario-ijpe-submitted` |
-| `scenario_dhaen_online` | Data of the D'Haen et al. (2023) benchmark only; not yet runnable |
+| `recorded_replay` | A recorded picking day small enough to derive by hand; verifies `casim.sources.recorded` |
+| `ijpe` | One recorded IJPE day with the fitted time model: fit and validation |
+| `ijpe_week` | The IJPE week as one order stream: the experiments of the revision |
 
-`scenario_dhaen_online` is exempt from `casim check --all` until it has the structure above.
+`walk_or_wait`, `analytic_waiting` and `henn_waiting` are also the fixtures of the core's tests.
+The submitted IJPE model is the tag `ijpe-2026`; `main` reproduces its results.

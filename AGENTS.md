@@ -23,8 +23,7 @@ optionally `sweep/` and `variants/`, `source.py` only for a local source, option
    scenario needs it; the core holds no rules that serve one scenario.
 4. Data is never committed: `scripts/fetch_data.py` downloads public data, the user places
    confidential data. IJPE data at order, line or picker level never enters a committed file.
-5. `python -m casim check --all` must pass. `scenarios/scenario_dhaen_online/` is exempt until
-   it has this structure.
+5. `python -m casim check --all` must pass.
 
 ## Before every commit
 

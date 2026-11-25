@@ -1,6 +1,6 @@
 """Download benchmark data into ignored directories and check every file's SHA-256.
 
-Usage: python scripts/fetch_data.py {henn_waiting,oobp,dhaen,casop,casop_instances,radar,all} [--check]
+Usage: python scripts/fetch_data.py {henn_waiting,oobp,casop,casop_instances,radar,all} [--check]
 
 Each dataset directory holds a committed SOURCE.md and SHA256SUMS.txt; the data
 itself is never committed (see docs/scenarios.md).
@@ -199,25 +199,6 @@ DATASETS = {
                   "c8c7e1096ef515d373c770a705ad8aeda975d5874cafcefab2fdb4dcea29e20d",
                   "oobp_instances.zip"),),
         unpack_oobp,
-    ),
-    "dhaen": Dataset(
-        ROOT / "scenarios/scenario_dhaen_online/data",
-        tuple(Download(f"https://osf.io/download/{guid}/", digest, f"osf/{name}") for guid, digest, name in (
-            ("h4ys6", "c95c1b52df544c10747b68a556d90852a6064ab8ba4debacce207534a2b35b33",
-             "README.txt"),
-            ("4p9jn", "83eab8a7781b683276aa00b88184975821aaf02053b618a7b5c1d8b55b721d79",
-             "Distance matrix/DistanceMatrix_12SubAisles.txt"),
-            ("5vfs9", "37f0ebaf4d5e955c1feb685e3c12318c96d6447b23b1fc7d71b29fe0aa5f7fbd",
-             "Online problem/Instances/Instances.zip"),
-            ("d73kr", "8cd8174132dbbf262f6f0c4961bf3c9ca3a3af2c37d9e8ab0c86840835c6ccbf",
-             "Online problem/Results online problem instances.xlsx"),
-            ("nru89", "b1f5b16d3c589bc00017c209612b73696a2da5f97757c82b195ee148b29cd402",
-             "Online problem/Parameter tuning/Instances.zip"),
-            ("nc7gp", "37fff3236247062acd10f758ea4f9bb742721f33220a2ac0e0d4e92e2b95fd4f",
-             "Online problem/Parameter tuning/Results parameter tuning.xlsx"),
-        )),
-        None,
-        cache=".",
     ),
     "casop": Dataset(
         ROOT / "scenarios/casop_static/data",

@@ -29,8 +29,8 @@ uv run --locked python scripts/fetch_data.py all
 uv run --locked pytest
 ```
 
-`fetch_data.py` also takes one dataset: `henn_waiting`, `oobp`, `dhaen`, `casop`,
-`casop_instances` or `radar`. The tests skip the slow baseline comparison by default
+`fetch_data.py` also takes one dataset: `henn_waiting`, `oobp`, `casop`, `casop_instances`
+or `radar`. The tests skip the slow baseline comparison by default
 (`pytest -m baseline` runs it). Optional extras: `--extra viz` for the Dash replay and the plots,
 `--extra rl` for the Gymnasium environment.
 
@@ -68,7 +68,9 @@ python -m casim catalog
 | [casop_static](scenarios/casop_static/README.md) | The seven CASOP benchmark sets as static instances (benchmark L1) |
 | [henn2012](scenarios/henn2012/README.md) | Henn's (2012) online batching experiments (benchmark L2) |
 | [oobp](scenarios/oobp/README.md) | The online order batching benchmark of Gil-Borrás et al. (2020) (benchmark L3) |
-| `ijpe` | The IJPE grocery-retailer study, under revision (`docs/ijpe/`) |
+| [recorded_replay](scenarios/recorded_replay/README.md) | A recorded picking day small enough to derive by hand; verifies the replay the IJPE day uses |
+| [ijpe](scenarios/ijpe/README.md) | One recorded IJPE day with the fitted time model: fit and validation (`docs/ijpe/`) |
+| [ijpe_week](scenarios/ijpe_week/README.md) | The IJPE week as one order stream: the experiments of the revision |
 
 ## Documentation
 

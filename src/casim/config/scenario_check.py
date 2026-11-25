@@ -29,9 +29,7 @@ FORBIDDEN_IMPORTS = ("casim.simulation_engine", "casim.runner", "casim.run",
                      "casim.decision_engine")
 # Scenarios not yet ported to this structure (Phase S, Task S.4); IJPE stays
 # until Task 6b.6. Each port removes its entry.
-NOT_PORTED = frozenset({
-    "scenario_dhaen_online",  # data of L4 only; deferred with Phase 6
-})
+NOT_PORTED: frozenset[str] = frozenset()
 
 
 def _layout(directory: Path) -> list[str]:

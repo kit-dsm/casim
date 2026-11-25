@@ -33,7 +33,6 @@ specific earlier implementation). The benchmark run lists, results and selection
 | L1: seven CASOP sets, static | exact | `casop_static` | run on 415 instance-pipeline pairs; equal |
 | L2: Henn (2012), online FCFS batching | statistical | `henn2012` | run on the validation set; low and medium load reproduced, high load open |
 | L3: OOBP, Gil-Borrás et al. (2020) | bound | `oobp` | run on 192 instances; 40 runs below a best-known value |
-| L4: D'Haen, Braekers and Ramaekers (2023) | bound | `scenario_dhaen_online` (data only) | not run; needs two-block layouts, trucks and departures |
 | L5: Walking vs. Waiting, RADAR standard case | reproduction | `walk_or_wait` | not run; needs the original simulator commit and its speed and pick time |
 | L6 to L10: Lorenz et al.; Gil-Borrás et al. 2021, 2023; van Gils et al. 2019; D'Haen et al. 2024 | bound | none | not pursued: companion material or papers not available, or out of scope (vehicle routing) |
 
@@ -161,38 +160,6 @@ not been recomputed since.
 Open defects are listed in `docs/development.md`, among them the Kris loader, the disruption
 event of the IJPE study that cancels tours itself, and the analytic waiting rule's precondition,
 which is encoded as a decision condition.
-
-## Comparison with the base version
-
-The base version (casim `67f9f31`, ware_ops_algos `34bd157`) is a point of comparison, not a
-target. `scripts/compare_with_base.py` compares the three scenarios that existed then.
-
-| Scenario | Orders | Tours | Makespan | Distance | Mean order completion |
-|---|---:|---:|---:|---:|---:|
-| Walk-or-wait, small example (base) | 6 | 3 | 167 | 160 | 107.167 |
-| Walk-or-wait, small example (now) | 6 | 3 | 167 | 160 | 107.167 |
-| Analytic waiting (base) | 4 | 2 | 87.085 | 76 | 54.835 |
-| Analytic waiting (now) | 4 | 2 | 87.085 | 76 | 54.835 |
-| Henn waiting, `72s-100-75-0` (base) | 100 | 25 | 34,702 | 11,603 | 14,584.174 |
-| Henn waiting, `72s-100-75-0` (now) | 100 | 27 | 30,668.75 | 11,808 | 12,572.582 |
-
-Walk-or-wait and analytic waiting are identical to the base. Henn differs, and its values have
-not changed since the regression baseline was first recorded, so the difference comes from
-changes made before that. Four changes alter the Henn decisions, each a corrected defect or a
-change of the model:
-
-1. The setup time is counted once instead of twice, so every executed tour is one setup (180 s)
-   shorter.
-2. The waiting rule receives the whole schedule instead of one candidate.
-3. The decision's order buffer is sorted by arrival and order id; the base passed it in another
-   order, which changed FIFO batching.
-4. The uncommitted part of a solution stays in the plan as planned tours that the next decision
-   may revise (one committed tour per decision instead of a solution that contained one job),
-   and a due reconsideration solves again instead of committing an old planned tour.
-
-The difference has not been decomposed among these four changes; that decomposition is on the
-backlog (`docs/development.md`). The decision counts are not comparable: the base counted
-decisions that committed a tour (26), CASIM now counts every decision call (128).
 
 ## Baseline tiers
 
