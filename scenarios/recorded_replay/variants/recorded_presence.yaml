@@ -10,3 +10,4 @@ decisions:
       - idle
       - reserved
       - off_shift
+      - on_break

@@ -16,11 +16,13 @@ from ware_ops_algos.algorithms import Job, ScheduledJob
 from ware_ops_algos.algorithms.routing.patrol import all_aisles_patrol_route
 from ware_ops_algos.domain_models import Resources
 from ware_ops_algos.planning.commands import CommitTour, CreateTour, Reschedule
+from ware_ops_algos.planning import Accepts, RevisionScope, StateInformation
 from ware_ops_algos.planning.lifecycle import ResourceStates, TourStates
 
 from casim.config.setup import _event_type
 from casim.events.operational_events import BreakEnd, PickerArrival, PickerDeparture
 from casim.run import prepare
+from casim.simulation_engine.state_adapter import StateAdapter
 from casim.state import State
 from casim.state.apply import apply
 from casim.state.resource_checks import check_resources
@@ -142,12 +144,12 @@ def test_break_with_one_picker_busy_and_one_idle(sim):
     sim.push(PickerDeparture(1, 0, duration=30), PickerDeparture(1, 1, duration=30))
     sim.run_until(1)
     # The idle picker leaves at once, the busy one finishes its tour first.
-    assert sim.status(1) is ResourceStates.OFF_SHIFT
+    assert sim.status(1) is ResourceStates.ON_BREAK
     assert sim.status(0) is ResourceStates.BUSY
     sim.run_until(31)
     assert sim.status(1) is ResourceStates.IDLE
     sim.run_until(sim.d)
-    assert busy.status is TourStates.DONE and sim.status(0) is ResourceStates.OFF_SHIFT
+    assert busy.status is TourStates.DONE and sim.status(0) is ResourceStates.ON_BREAK
     # The next tour waits for the return; its planned start is projected there.
     assert after.status is TourStates.SCHEDULED and after.planned_start == sim.d + 30
     sim.run_until(sim.d + 30)
@@ -252,7 +254,7 @@ def test_departures_requested_during_a_tour_take_effect_in_order(sim):
     sim.commit(0, 0, start=0)
     sim.push(PickerDeparture(5, 0, duration=30), PickerDeparture(6, 0))
     sim.run_until(sim.d + 1)
-    assert sim.status(0) is ResourceStates.OFF_SHIFT
+    assert sim.status(0) is ResourceStates.ON_BREAK
     assert any(type(event) is BreakEnd and event.picker_id == 0
                and event.time == sim.d + 30 for event in sim.heap)
     sim.run_until(sim.d + 30)
@@ -266,7 +268,7 @@ def test_a_departure_requested_during_a_break_waits_for_the_return(sim):
     # the return, 40, so the picker is back at 60, not at 35.
     sim.push(PickerDeparture(10, 0, duration=30), PickerDeparture(15, 0, duration=20))
     sim.run_until(59)
-    assert sim.status(0) is ResourceStates.OFF_SHIFT
+    assert sim.status(0) is ResourceStates.ON_BREAK
     sim.run_until(60)
     assert sim.status(0) is ResourceStates.IDLE
     assert sim.findings == []
@@ -286,4 +288,30 @@ def test_a_break_end_does_not_trigger_a_shift_start_decision(sim, tmp_path):
     triggers = prepare(walk_config(tmp_path)).sim.triggers_map
     assert triggers.get(PickerArrival) and BreakEnd not in triggers
     assert _event_type("BreakEnd") is BreakEnd
+    assert sim.findings == []
+
+
+def test_a_decision_sees_a_picker_on_a_break_only_if_it_names_on_break(sim):
+    # A break is an absence with a known end: the picker is on_break, not off_shift,
+    # and a decision that names on_break sees it free at its return. A busy picker
+    # who asked for a break is free after its tour and the break. A shift end
+    # requested during the break leaves the picker on its break.
+    sim.commit(0, 1, start=0)
+    sim.push(PickerDeparture(10, 0, duration=300), PickerDeparture(20, 1, duration=50))
+    sim.run_until(30)
+    assert sim.status(0) is ResourceStates.ON_BREAK
+
+    def plan(*states):
+        adapter = StateAdapter(StateInformation(resources=frozenset(states)),
+                               RevisionScope(TourStates.SCHEDULED, Accepts.NONE))
+        return adapter.transform_state(sim.state, "plan", "ORSP").dynamic_warehouse_info.plan
+
+    present = (ResourceStates.IDLE, ResourceStates.RESERVED, ResourceStates.BUSY)
+    assert plan(ResourceStates.ON_BREAK, *present).available_from == {0: 310.0, 1: sim.d + 50}
+    assert plan(ResourceStates.OFF_SHIFT, *present).available_from == {1: sim.d + 50}
+    sim.push(PickerDeparture(40, 0))
+    sim.run_until(50)
+    assert sim.status(0) is ResourceStates.ON_BREAK
+    sim.run_until(310)
+    assert sim.status(0) is ResourceStates.OFF_SHIFT
     assert sim.findings == []

@@ -167,7 +167,7 @@ OBRSP:
 | `state_information.orders` | expose the order buffer | `true`, `false` |
 | `state_information.pick_lists` | expose the pick-list buffer | `true`, `false` |
 | `state_information.tours` | tour statuses the decision sees | subset of `planned`, `scheduled`, `pending`, `started`, `done`, `cancelled` |
-| `state_information.resources` | resource states the decision sees | subset of `idle`, `reserved`, `busy`, `off_shift`, or `[]` |
+| `state_information.resources` | resource states the decision sees | subset of `idle`, `reserved`, `busy`, `on_break`, `off_shift`, or `[]` |
 | `state_information.window` | limit to a horizon | `{by: due_date \| start_time, horizon_s: n}` |
 | `scope.freeze_from` | first status that is frozen | a tour status |
 | `scope.frozen_accepts` | what frozen tours still accept | `none`, `insert` |

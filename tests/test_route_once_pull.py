@@ -29,7 +29,7 @@ def _route_once(tmp_path):
     with open_dict(cfg):
         plan = cfg.decisions.OBRSP
         plan.state_information.tours = []
-        plan.state_information.resources = ["off_shift", "idle", "reserved", "busy"]
+        plan.state_information.resources = ["off_shift", "on_break", "idle", "reserved", "busy"]
         plan.scope.freeze_from = "planned"
         plan.commitment_policy = {
             "_target_": "casim.decision_engine.commitment_policies.PlanOnlyPolicy"}

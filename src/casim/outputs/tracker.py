@@ -103,7 +103,7 @@ class ExperimentTracker:
 
     @property
     def absent_time_by_picker(self) -> dict[int, float]:
-        return self._time_in(frozenset(("off_shift",)))
+        return self._time_in(frozenset(("off_shift", "on_break")))
 
     @property
     def idle_intervals(self) -> list[tuple[int, float, float]]:

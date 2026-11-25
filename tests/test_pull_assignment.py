@@ -21,7 +21,7 @@ COMPONENTS = ("casim.pipelines.problem_based_template.InstanceLoader",
               "casim.pipelines.subproblems.batching.RecordedTours",
               "casim.pipelines.subproblems.picker_routing.UShape")
 FIFO = f"cosy_repo.components=[{','.join(COMPONENTS)},casim.pipelines.subproblems.scheduling.FIFOScheduler]"
-PUSH = ("decisions.OBRSP.state_information.resources=[idle,reserved,off_shift]",)
+PUSH = ("decisions.OBRSP.state_information.resources=[idle,reserved,off_shift,on_break]",)
 PULL = ("decisions.OBRSP.state_information.resources=[idle]",
         "decisions.OBRSP.commitment_policy._target_="
         "casim.decision_engine.commitment_policies.SchedulingCommitmentPolicy",

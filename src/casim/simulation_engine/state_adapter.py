@@ -64,25 +64,29 @@ class StateAdapter:
                 tours = [tour for tour in tours
                          if tour.planned_start is None or now <= tour.planned_start <= end]
 
-        resources = state.resource_manager.get_resources().resources
-        selected = [resource for resource in resources
-                    if state.resource_manager.resource_status(
-                        resource.id, state.tour_manager) in info.resources]
+        manager = state.resource_manager
+        selected = [resource for resource in manager.get_resources().resources
+                    if manager.resource_status(resource.id, state.tour_manager)
+                    in info.resources]
 
         tour_views = tuple(self._tour_view(state, tour) for tour in tours)
         residual = self._residual_orders(state, tours, tour_views)
-        # A resource is free after its committed tours that the decision must
-        # keep; a tour it may rebuild is planned again and holds no time (C14).
-        available_from = {
-            resource.id: max([now, *(tour.planned_end or now
-                                     for tour, view in zip(tours, tour_views)
-                                     if tour.assigned_resource == resource.id
-                                     and tour.status in (TourStates.SCHEDULED,
-                                                         TourStates.PENDING,
-                                                         TourStates.STARTED)
-                                     and view.accepts is not Accepts.REBUILD)])
-            for resource in selected
-        }
+        # A resource is free when it can begin its next tour (after its current
+        # tour and the breaks it asked for, or at the end of its break; now if the
+        # state knows no such time), then after its committed tours that the
+        # decision must keep; a tour it may rebuild is planned again and holds no
+        # time (C14, C19).
+        available_from = {}
+        for resource in selected:
+            free = manager.free_at(resource.id, now, state.tour_manager)
+            available_from[resource.id] = max([
+                now if free is None else free,
+                *(tour.planned_end or now
+                  for tour, view in zip(tours, tour_views)
+                  if tour.assigned_resource == resource.id
+                  and tour.status in (TourStates.SCHEDULED, TourStates.PENDING,
+                                      TourStates.STARTED)
+                  and view.accepts is not Accepts.REBUILD)])
         plan = PlanView(
             time=now, order_buffer=tuple(buffered),
             pick_list_buffer=tuple(pick_lists), tours=tour_views,

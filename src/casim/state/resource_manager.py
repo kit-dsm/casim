@@ -37,11 +37,12 @@ class ResourceManager:
         return self._resources.resources[picker_id]
 
     def resource_status(self, picker_id: int, tour_manager) -> ResourceStates:
-        """The derived state: busy before off shift, then reserved, then idle."""
+        """The derived state: busy, then on a break or off shift, then reserved, then idle."""
         if tour_manager.current_tour(picker_id) is not None:
             return ResourceStates.BUSY
         if not self._present[picker_id]:
-            return ResourceStates.OFF_SHIFT
+            return (ResourceStates.ON_BREAK if picker_id in self._return_at
+                    else ResourceStates.OFF_SHIFT)
         if tour_manager.queue(picker_id):
             return ResourceStates.RESERVED
         return ResourceStates.IDLE

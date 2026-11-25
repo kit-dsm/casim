@@ -76,8 +76,11 @@ convention the name is the problem class when a scenario has one decision of tha
 - `orders`: whether the order buffer is exposed.
 - `pick_lists`: whether the pick-list buffer is exposed.
 - `tours`: the set of tour statuses exposed.
-- `resources`: the set of resource states exposed (`idle`, `reserved`, `busy`, `off_shift`).
-  Only these resources appear in the snapshot. A decision that revises a started tour reaches
+- `resources`: the set of resource states exposed (`idle`, `reserved`, `busy`, `on_break`,
+  `off_shift`). Only these resources appear in the snapshot, each with the time it can begin
+  its next tour (`available_from`): after its current tour and the breaks it asked for, or at
+  the end of its break, and after the committed tours the decision must keep; now when the
+  state knows no such time (off shift, or a shift end requested). A decision that revises a started tour reaches
   that tour's picker, with its cart and speed, through the tour view (`TourView.picker`).
 - `window`: an optional limit to a horizon ahead of now. With `by: due_date` it keeps orders and
   pick lists due within the horizon, throughout the run, and requires the data card to declare
@@ -193,8 +196,9 @@ that keeps the routes and commits one tour (`PickListProvider`, `PlannedRoutes` 
 
 A resource's queue is the ordered list of its committed tours. A planned tour may name a resource
 but reserves nothing and is never dispatched. A resource's state is derived and never stored: it
-is busy if it has a pending or started tour, otherwise off shift if it is absent, otherwise
-reserved if its queue is not empty, and otherwise idle.
+is busy if it has a pending or started tour, otherwise on a break if it is absent and returns
+at a known time, otherwise off shift if it is absent, otherwise reserved if its queue is not
+empty, and otherwise idle.
 
 Presence changes through two events. `PickerArrival` makes a resource present.
 `PickerDeparture(duration)` makes it absent from its next free moment, at once or after its

@@ -44,7 +44,7 @@ plan:
     orders: false
     pick_lists: false
     tours: [planned, scheduled, pending, started]
-    resources: [idle, reserved, busy]
+    resources: [on_break, idle, reserved, busy]   # on a break: free at its return
   scope:
     freeze_from: pending
     frozen_accepts: none

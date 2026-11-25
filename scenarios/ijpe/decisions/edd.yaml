@@ -10,7 +10,7 @@ OBRSP:
     orders: true
     pick_lists: false
     tours: []
-    resources: [off_shift, idle, reserved, busy]
+    resources: [off_shift, on_break, idle, reserved, busy]
   scope:
     freeze_from: planned
     frozen_accepts: none
