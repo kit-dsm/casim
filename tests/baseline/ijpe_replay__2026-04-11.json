@@ -7,47 +7,47 @@
   "check_output": "ok",
   "run_exit": 0,
   "run_output": "ok",
-  "casim_commit": "aee3811a244c7b515a44d8dc77a90856482f425a",
-  "ware_ops_algos_commit": "340ca6ba726816f7bd922de5b5a476921901529b",
+  "casim_commit": "fc7d36d1f47b93ce219df3b141c592d36dd83e89",
+  "ware_ops_algos_commit": "315f78ffc07caa2313231cca7dadb5cc42dd77a3",
   "kpis": {
-    "makespan": 48591.44839549195,
-    "mean_order_completion_time": 15487.65830135274,
-    "num_tours": 233,
-    "num_orders_completed": 233,
-    "avg_tour_makespan": 1058.3953113543657,
+    "makespan": 48430.32585001464,
+    "mean_order_completion_time": 14479.384462860722,
+    "num_tours": 220,
+    "num_orders_completed": 220,
+    "avg_tour_makespan": 1176.2632870510242,
     "avg_batch_size": 1.0,
-    "orders_per_hour": 17.262296714699684,
-    "tours_per_hour": 17.262296714699684,
+    "orders_per_hour": 16.353389866770026,
+    "tours_per_hour": 16.353389866770026,
     "distance_by_picker": {
-      "digest": "548e244489c2be5d7cae0cc04046592933fa9e63e80c429d6729846b6f31022c",
+      "digest": "ee43ab09e13e113a79c163eda5545f33f95a78c29d21c9ae0862da3e87d02789",
       "size": 21
     },
     "idle_time_by_picker": {
-      "digest": "2d219d1fd08e82d35c21ed85b56b4d22ad932438bfd846891e03044e8eda3004",
+      "digest": "d8f18e955e01a26db8799d908b866cfab1d2f6f792c4de4e942f9a75fceb7f2f",
       "size": 21
     },
     "busy_time_by_picker": {
-      "digest": "d3e7d3329c7fde2789009569c5b01f7081ea9743229e3ec1b895b0d5d85ae222",
+      "digest": "caee92508393cb772c3c3640ba3dd8fbf893640f6fc4c23a6dab0c36646cb1e9",
       "size": 21
     },
     "absent_time_by_picker": {
-      "digest": "63e366f372a0679485dccc1bd208147465da39ad1be4cb57fb7bb190dbdef468",
+      "digest": "d53b70bfef02cf2a24da97ad36813abe13c2c3da12836b7cb93ff9b6cbbcfb4d",
       "size": 21
     },
-    "total_distance": 141224300.0,
+    "total_distance": 139289800.0,
     "total_delayed": 0,
     "dock_utilization": {
-      "digest": "60294e04b1b1ab105db2440c113cd2a8046a0811aa2864a4a8a6c98221a255d1",
-      "size": 233
+      "digest": "565bee637a0e7ec77463f590089f09050495ec872bd7102d0421c53cc6d04574",
+      "size": 220
     },
-    "total_tour_times": 246606.1075455672,
-    "picks_per_hour": 722.7938487064812,
-    "total_processing_time": 246606.1075455672
+    "total_tour_times": 258777.92315122535,
+    "picks_per_hour": 690.1130523776952,
+    "total_processing_time": 258777.92315122535
   },
   "decisions": {
-    "decisions": 1,
+    "decisions": 221,
     "pipeline_counts": {
-      "0:PlanCandidateEndpoint_SchedulingPlanCa_4287d82217_plan_candidate": 1
+      "0:PlanCandidateEndpoint_SchedulingPlanCa_4287d82217_plan_candidate": 221
     }
   },
   "committed_tours": [
@@ -56,8 +56,8 @@
       "count": 0
     }
   ],
-  "trace_digest": "b204f0fe79d24b21afeba76bfe84c359841fa20e480f3c0be12b0574de2e1543",
-  "event_count": 234639,
+  "trace_digest": "149bce4f0022944c0b27ffd4906d3c1125d8a8490fd54dc792c9195c0923a59b",
+  "event_count": 236018,
   "violations": {},
   "first_violations": {
     "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
