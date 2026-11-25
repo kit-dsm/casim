@@ -1,0 +1,72 @@
+{
+  "name": "ijpe__heldout_2026-04-14",
+  "scenario": "ijpe",
+  "command": "python -m casim run scenarios\\ijpe source.days=2026-04-14 source.times.fit=non_picking",
+  "check_command": "python -m casim check scenarios\\ijpe source.days=2026-04-14 source.times.fit=non_picking --json",
+  "check_exit": 0,
+  "check_output": "ok",
+  "run_exit": 0,
+  "run_output": "ok",
+  "casim_commit": "e88e2b903bfe78663534bc4b4a42f246eaf3a20c",
+  "ware_ops_algos_commit": "315f78ffc07caa2313231cca7dadb5cc42dd77a3",
+  "kpis": {
+    "makespan": 51090.27381701535,
+    "mean_order_completion_time": 15512.503628236864,
+    "num_tours": 263,
+    "num_orders_completed": 263,
+    "avg_tour_makespan": 1357.7567050917028,
+    "avg_batch_size": 1.0,
+    "orders_per_hour": 18.137931034482758,
+    "tours_per_hour": 18.137931034482758,
+    "distance_by_picker": {
+      "digest": "0baf7d1b1f03a5b5e21be08b09975b3acfe62ee8327c9084f655e4643f2b7ab4",
+      "size": 16
+    },
+    "idle_time_by_picker": {
+      "digest": "407a40715a5a534bcf60f42ca3a38c5bec39f2a9b3cf4130bdd8854bb7a6a511",
+      "size": 30
+    },
+    "busy_time_by_picker": {
+      "digest": "416ab38abbc8ac515a3c23f61a2b55abb05a41457eb4b5cd877747b6aada1e00",
+      "size": 30
+    },
+    "absent_time_by_picker": {
+      "digest": "8655be3ecafcbe12f8dda76bcc7f56f315ee53ccc9dee7d08c6bfe216a87f95e",
+      "size": 30
+    },
+    "total_distance": 163883100.0,
+    "total_delayed": 0,
+    "dock_utilization": {
+      "digest": "0486c16ddd01c9d7a984e4b9a33d290c280bc5fe2f56a4f81de6877f7f37f504",
+      "size": 263
+    },
+    "total_tour_times": 357090.0134391178,
+    "picks_per_hour": 884.0,
+    "total_processing_time": 357090.0134391178
+  },
+  "decisions": {
+    "decisions": 265,
+    "pipeline_counts": {
+      "0:PlanCandidateEndpoint_SchedulingPlanCa_4287d82217_plan_candidate": 265
+    }
+  },
+  "committed_tours": [
+    {
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "count": 0
+    }
+  ],
+  "trace_digest": "6919d3cd3124bdf8e7111319619a87739af7910890c80bdbeccfb267533b9c90",
+  "event_count": 40767,
+  "violations": {},
+  "first_violations": {
+    "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "kpi_differences": [
+    {
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "count": 0
+    }
+  ],
+  "status": "consistent"
+}

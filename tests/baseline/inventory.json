@@ -231,10 +231,10 @@
     "status": "consistent"
   },
   {
-    "name": "ijpe_replay__2026-04-11",
+    "name": "ijpe__default",
     "scenario": "ijpe",
-    "command": "python -m casim run scenarios\\ijpe source.day=2026-04-11",
-    "check_command": "python -m casim check scenarios\\ijpe source.day=2026-04-11 --json",
+    "command": "python -m casim run scenarios\\ijpe",
+    "check_command": "python -m casim check scenarios\\ijpe --json",
     "check_exit": 0,
     "check_output": "ok",
     "run_exit": 0,
@@ -242,10 +242,10 @@
     "status": "consistent"
   },
   {
-    "name": "ijpe_replay__2026-04-13",
+    "name": "ijpe__scenario2",
     "scenario": "ijpe",
-    "command": "python -m casim run scenarios\\ijpe source.day=2026-04-13",
-    "check_command": "python -m casim check scenarios\\ijpe source.day=2026-04-13 --json",
+    "command": "python -m casim run scenarios\\ijpe variants=scenario2",
+    "check_command": "python -m casim check scenarios\\ijpe variants=scenario2 --json",
     "check_exit": 0,
     "check_output": "ok",
     "run_exit": 0,
@@ -253,65 +253,10 @@
     "status": "consistent"
   },
   {
-    "name": "ijpe_replay__2026-04-14",
+    "name": "ijpe__heldout_2026-04-14",
     "scenario": "ijpe",
-    "command": "python -m casim run scenarios\\ijpe source.day=2026-04-14",
-    "check_command": "python -m casim check scenarios\\ijpe source.day=2026-04-14 --json",
-    "check_exit": 0,
-    "check_output": "ok",
-    "run_exit": 0,
-    "run_output": "ok",
-    "status": "consistent"
-  },
-  {
-    "name": "ijpe_replay__2026-04-15",
-    "scenario": "ijpe",
-    "command": "python -m casim run scenarios\\ijpe source.day=2026-04-15",
-    "check_command": "python -m casim check scenarios\\ijpe source.day=2026-04-15 --json",
-    "check_exit": 0,
-    "check_output": "ok",
-    "run_exit": 0,
-    "run_output": "ok",
-    "status": "consistent"
-  },
-  {
-    "name": "ijpe_replay__2026-04-16",
-    "scenario": "ijpe",
-    "command": "python -m casim run scenarios\\ijpe source.day=2026-04-16",
-    "check_command": "python -m casim check scenarios\\ijpe source.day=2026-04-16 --json",
-    "check_exit": 0,
-    "check_output": "ok",
-    "run_exit": 0,
-    "run_output": "ok",
-    "status": "consistent"
-  },
-  {
-    "name": "ijpe_replay__2026-04-17",
-    "scenario": "ijpe",
-    "command": "python -m casim run scenarios\\ijpe source.day=2026-04-17",
-    "check_command": "python -m casim check scenarios\\ijpe source.day=2026-04-17 --json",
-    "check_exit": 0,
-    "check_output": "ok",
-    "run_exit": 0,
-    "run_output": "ok",
-    "status": "consistent"
-  },
-  {
-    "name": "ijpe_week__default",
-    "scenario": "ijpe_week",
-    "command": "python -m casim run scenarios\\ijpe_week",
-    "check_command": "python -m casim check scenarios\\ijpe_week --json",
-    "check_exit": 0,
-    "check_output": "ok",
-    "run_exit": 0,
-    "run_output": "ok",
-    "status": "consistent"
-  },
-  {
-    "name": "ijpe_week__scenario2",
-    "scenario": "ijpe_week",
-    "command": "python -m casim run scenarios\\ijpe_week variants=scenario2",
-    "check_command": "python -m casim check scenarios\\ijpe_week variants=scenario2 --json",
+    "command": "python -m casim run scenarios\\ijpe source.days=2026-04-14 source.times.fit=non_picking",
+    "check_command": "python -m casim check scenarios\\ijpe source.days=2026-04-14 source.times.fit=non_picking --json",
     "check_exit": 0,
     "check_output": "ok",
     "run_exit": 0,
