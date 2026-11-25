@@ -176,7 +176,7 @@ OBRSP:
 | `change_penalty` | cost per changed existing tour in the ranking | number at least 0, default 0 |
 | `precedence` | order among decisions due at one time | integer at least 0, lower first |
 | `start_times` | committed starts are binding earliest starts or forecasts | `binding` (default), `forecast` |
-| `triggers` | events that make the decision due | event names such as `OrderArrival`, `OrderStreamClosed`, `PickerIdle`, `PickerArrival`, `TourEnd`, `ActiveTourOpportunity`, `TruckDeparture`, and at most one `{every_s: n}` |
+| `triggers` | events that make the decision due | event names such as `OrderArrival`, `OrderStreamClosed`, `PickerIdle`, `PickerArrival`, `BreakEnd`, `TourEnd`, `ActiveTourOpportunity`, `TruckDeparture`, and at most one `{every_s: n}` |
 | `conditions` | when solving is worthwhile | condition classes of `casim.simulation_engine.conditions` with their parameters |
 
 The schema (`python -m casim schema` prints it) rejects unknown keys and values, a scope that

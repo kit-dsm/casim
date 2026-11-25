@@ -5,7 +5,7 @@
 # nothing. "replan" schedules every unstarted
 # tour (drafts, committed tours not yet started, tours carried over from the
 # day before) by EDD onto the present pickers, keeping the routes, when the
-# pickers arrive, when a picker becomes idle and at a disruption, and commits
+# pickers arrive or return from a break, when a picker becomes idle and at a disruption, and commits
 # the next draft of each picker; the rest stays a draft. The commitment counts
 # drafts only, so a busy picker can hold one committed tour besides the one it
 # is picking, and a revised committed tour stays committed
@@ -66,6 +66,7 @@ replan:
   precedence: 10
   triggers:
   - PickerArrival
+  - BreakEnd
   - PickerIdle
   - TruckDisruption
   - OrderArrival

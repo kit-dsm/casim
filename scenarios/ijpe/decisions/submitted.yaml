@@ -2,7 +2,8 @@
 # orders that arrive (the daily release, an injected or a moved order) into
 # their recorded tours (one per order), routes them (U-shape) and schedules
 # them (EDD) after the committed queue of each present picker, and commits
-# nothing. "plan" is the shift-start plan: when the pickers arrive it schedules
+# nothing. "plan" is the shift-start plan: when the pickers arrive (PickerArrival; a
+# return from a break is BreakEnd and does not run it) it schedules
 # every unstarted tour (drafts and tours carried over from the day before) by
 # EDD onto the present pickers, keeping the routes, and commits it. At a
 # disruption the replanning decisions do the same with the new due dates and

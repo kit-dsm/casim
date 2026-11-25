@@ -198,8 +198,10 @@ reserved if its queue is not empty, and otherwise idle.
 
 Presence changes through two events. `PickerArrival` makes a resource present.
 `PickerDeparture(duration)` makes it absent from its next free moment, at once or after its
-current tour; with a duration it returns by itself (a break), without one it stays absent until
-the next arrival (a shift end). A tour is never interrupted.
+current tour; with a duration it returns by itself (a break) with `BreakEnd`, without one it
+stays absent until the next arrival (a shift end). A tour is never interrupted. `BreakEnd` acts
+on the state like `PickerArrival` but is its own trigger, so a decision for the shift start
+(`PickerArrival`) does not run at the end of every break.
 
 One mechanism hands work to a resource. Every change of a resource's queue or presence, and every
 tour end, emits `Dispatch`. Dispatch leaves a busy or absent resource alone, makes a pending

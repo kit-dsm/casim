@@ -18,7 +18,8 @@ from ware_ops_algos.domain_models import Resources
 from ware_ops_algos.planning.commands import CommitTour, CreateTour, Reschedule
 from ware_ops_algos.planning.lifecycle import ResourceStates, TourStates
 
-from casim.events.operational_events import PickerArrival, PickerDeparture
+from casim.config.setup import _event_type
+from casim.events.operational_events import BreakEnd, PickerArrival, PickerDeparture
 from casim.run import prepare
 from casim.state import State
 from casim.state.apply import apply
@@ -252,7 +253,7 @@ def test_departures_requested_during_a_tour_take_effect_in_order(sim):
     sim.push(PickerDeparture(5, 0, duration=30), PickerDeparture(6, 0))
     sim.run_until(sim.d + 1)
     assert sim.status(0) is ResourceStates.OFF_SHIFT
-    assert any(isinstance(event, PickerArrival) and event.picker_id == 0
+    assert any(type(event) is BreakEnd and event.picker_id == 0
                and event.time == sim.d + 30 for event in sim.heap)
     sim.run_until(sim.d + 30)
     assert sim.status(0) is ResourceStates.OFF_SHIFT
@@ -268,4 +269,21 @@ def test_a_departure_requested_during_a_break_waits_for_the_return(sim):
     assert sim.status(0) is ResourceStates.OFF_SHIFT
     sim.run_until(60)
     assert sim.status(0) is ResourceStates.IDLE
+    assert sim.findings == []
+
+
+def test_a_break_end_does_not_trigger_a_shift_start_decision(sim, tmp_path):
+    # A break ends in BreakEnd, an arrival of its own type. Decisions are due by the
+    # exact type of the event (SimulationEngine.triggers_map), so a decision
+    # triggered by PickerArrival (a shift start) does not run at a break end; one
+    # that should names BreakEnd.
+    sim.push(PickerDeparture(10, 0, duration=30))
+    sim.run_until(39)
+    (back,) = [event for event in sim.heap if event.picker_id == 0]
+    assert type(back) is BreakEnd and back.time == 40
+    sim.run_until(40)
+    assert sim.status(0) is ResourceStates.IDLE
+    triggers = prepare(walk_config(tmp_path)).sim.triggers_map
+    assert triggers.get(PickerArrival) and BreakEnd not in triggers
+    assert _event_type("BreakEnd") is BreakEnd
     assert sim.findings == []

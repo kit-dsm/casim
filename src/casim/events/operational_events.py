@@ -93,12 +93,17 @@ class PickerArrival(Event):
         return [Dispatch(self.time, self.picker_id, version)]
 
 
+class BreakEnd(PickerArrival):
+    """The resource returns from a break: an arrival that a decision triggered by
+    ``PickerArrival`` (a shift start) does not see; it names ``BreakEnd`` to run then."""
+
+
 class PickerDeparture(Event):
     """The resource leaves at its next free point: now, or after its current tour.
 
-    With a duration it returns by itself after that time (a break); without
-    one it stays absent until its next arrival (a shift end). A tour is never
-    interrupted.
+    With a duration it returns by itself after that time (a break, ending in
+    ``BreakEnd``); without one it stays absent until its next arrival (a shift
+    end). A tour is never interrupted.
     """
 
     priority_score = 1
@@ -152,7 +157,7 @@ class Dispatch(Event):
             if duration is None and state.truth is not None:
                 state.truth.end_shift(picker_id)     # a shift end, not a break
             return ([] if duration is None
-                    else [PickerArrival(self.time + duration, picker_id)])
+                    else [BreakEnd(self.time + duration, picker_id)])
         queue = tours.queue(picker_id)
         if not queue:
             if resources.enter_idle(picker_id):
