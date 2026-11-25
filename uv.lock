@@ -10,7 +10,7 @@ resolution-markers = [
 overrides = [
     { name = "cosy-luigi", git = "https://github.com/cls-python/cosy-luigi.git?rev=572209d699ce0c04ee0264f0e7b6036e7fa07e4f" },
     { name = "luigi" },
-    { name = "ware-ops-algos", editable = "../ware_ops_algos" },
+    { name = "ware-ops-algos", editable = "../ware_ops_algos-ijpe" },
 ]
 
 [[package]]
@@ -90,7 +90,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.0" },
     { name = "seaborn", marker = "extra == 'viz'", specifier = ">=0.13" },
     { name = "tqdm", specifier = ">=4.67.3" },
-    { name = "ware-ops-algos", editable = "../ware_ops_algos" },
+    { name = "ware-ops-algos", editable = "../ware_ops_algos-ijpe" },
 ]
 provides-extras = ["dev", "viz", "rl"]
 
@@ -1030,7 +1030,7 @@ wheels = [
 [[package]]
 name = "ware-ops-algos"
 version = "0.2.0"
-source = { editable = "../ware_ops_algos" }
+source = { editable = "../ware_ops_algos-ijpe" }
 dependencies = [
     { name = "gurobipy" },
     { name = "matplotlib" },

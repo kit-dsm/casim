@@ -44,7 +44,7 @@ casim = "casim.cli:main"
 override-dependencies = ["ware-ops-algos", "cosy-luigi", "luigi"]
 
 [tool.uv.sources]
-ware_ops_algos = { path = "../ware_ops_algos", editable = true }
+ware_ops_algos = { path = "../ware_ops_algos-ijpe", editable = true }   # worktree of ware_ops_algos on codex/ijpe-revision
 ware-ops-pipes = { git = "https://github.com/kit-dsm/ware_ops_pipes.git", rev = "554a153b69394962e26ccfebdbeea0a0dc6ed552" }
 cosy-luigi = { git = "https://github.com/cls-python/cosy-luigi.git", rev = "572209d699ce0c04ee0264f0e7b6036e7fa07e4f" }
 
