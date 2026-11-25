@@ -49,16 +49,9 @@ by construction. The high Friday late share remains visible. None of these
 figures claims that the warehouse missed real departures; actual departures
 were not supplied.
 
-`variants/fixed_dispatch.yaml` puts these deadlines on source orders and uses
-the selected five-minute pause threshold. A Friday 17 April smoke run completed
-all 81 replay orders and had a simulated on-time rate of 54.3% against the
-synthetic deadlines. This is a model result; the recorded Friday late share in
-the table above is 51.9%. C5 must make departure accounting consistent in
-orders and pallets before the fixed slots become truck departure events and
-before departure delays or orders carried are reported. Compare the synthetic
-rule with the submitted hourly bucket
-and a stated tighter-margin variant using the same orders and simulation
-policy. Keep the schedule and store assignment identical in all policy and
+Both IJPE scenarios put these deadlines on the orders (`scenarios/ijpe` always,
+`scenarios/ijpe_week` through `source.due_dates`, where `profile: bucket` is the
+submitted hourly rule for comparison). Keep the schedule and store assignment identical in all policy and
 disruption runs so that changes in service have a common reference.
 
 ## Is there a stable store schedule in the data?

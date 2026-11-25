@@ -1,30 +1,26 @@
 defaults:
   - _self_
   - data_card: ijpe_replay
-  - decisions: recorded
-  - cosy_repo: recorded
+  - decisions: pull
+  - cosy_repo: recorded_tours_edd_ushape
   - optional sweep: null
   - optional variants: null
 
-# R1 of docs/ijpe/plan.md: one historic picking day replayed with the
-# recorded decisions. The default is the submitted model's time model.
+# One historic picking day with the fitted time model (docs/ijpe/validation_section.md):
+# one tour per recorded order, U-shape routing, EDD assignment as a pull on the
+# synthetic dispatch deadlines, recorded presence, breaks drawn and line and setup
+# times realized from the day's fit on the other five days.
 name: ijpe
 source:
   name: local
   day: "2026-04-13"
-  shift_start_s: 19800.0       # 5:30
-  pause_threshold_s: null      # null: anchored (each tour held to its recorded start); chained: 300 s
+  shift_start_s: 19800.0       # 05:30
+  pause_threshold_s: 300.0     # recorded gaps between tours: only for the roster the fit reads
   speed: 2306.0                # mm/s
-  time_per_pick: 19.0          # s per line
-  tour_setup_time: 215.0       # s per tour
-  per_unit_s: null             # s per package (R1.7); null: time_per_pick per line
-  setup_in_gap: false          # true: setup in the recorded gap before a tour's first line
-  stops_in_tours: false        # chained: stops inside a tour over the threshold are pauses
-  non_picking: recorded        # recorded (pauses, stops) | fitted (breaks, tour setup, line time from the other days) | fixed (breaks only)
-  breaks: null                 # [[start_s, end_s], ...]: the same breaks for every picker (fixed; with fitted a shared roster)
-  seed: 0                      # replication seed of fitted non-picking time
-  extra_pickers: 0             # pickers added to the logins (staffing sensitivity; presence shift or arrival)
-  fit: null                    # fitted: another fit file, e.g. non_picking/week.json (default: the day's leave-one-out fit)
-  workers: null                # per day order -> worker login (scripts/ijpe/physical_streams.py); null: each order on its login
-  presence: shift              # recorded: arrive at the first tour, leave after the last line
-  due_plan: null                # fixed_dispatch: synthetic store slot minus 30 min staging
+  time_per_pick: 16.26         # s per line, the walk of the fit's replay; planning uses the fit
+  tour_setup_time: 215.0       # s, a picker's first setup of the day
+  setup_in_gap: true           # the setup lies in the recorded gap before a tour
+  stops_in_tours: true
+  presence: recorded           # recorded: arrive at the first tour, leave after the last line; arrival: never leave
+  seed: 0                      # replication seed of the realized times and breaks
+  fit: null                    # another fit file, e.g. non_picking/week.json (default: the day's held-out fit)

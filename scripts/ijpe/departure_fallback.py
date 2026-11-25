@@ -9,20 +9,19 @@ from __future__ import annotations
 
 import pandas as pd
 
-from scenarios.ijpe.source import day_lines
-from scenarios.ijpe.source import STAGING_MINUTES, fixed_departure_hour
+from scenarios.ijpe.source import DEPARTURE_HOURS, STAGING_MINUTES, STUDY_DAYS, day_lines, store_slot
 
-DAYS = ("2026-04-11", "2026-04-13", "2026-04-14", "2026-04-15",
-        "2026-04-16", "2026-04-17")
+
 def audit() -> pd.DataFrame:
     rows = []
-    for day in DAYS:
+    for day in STUDY_DAYS:
         lines, _ = day_lines(day)
         orders = lines.groupby("order").agg(customer=("customer", "first"),
                                             completion=("end", "max"))
         if (lines.groupby("order")["customer"].nunique() != 1).any():
             raise ValueError("an order belongs to several stores")
-        orders["departure_hour"] = orders["customer"].map(fixed_departure_hour)
+        orders["departure_hour"] = orders["customer"].map(
+            lambda store: DEPARTURE_HOURS[store_slot(store, len(DEPARTURE_HOURS))])
         orders["due"] = (pd.Timestamp(day) +
                          pd.to_timedelta(orders["departure_hour"], unit="h") -
                          pd.Timedelta(minutes=STAGING_MINUTES))

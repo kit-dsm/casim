@@ -24,30 +24,9 @@ source:
   roster:
     days: ["2026-04-11", "2026-04-13", "2026-04-14", "2026-04-15", "2026-04-16", "2026-04-17"]
     shift: ["05:30", "14:30"]
-    pickers: [12, 13, 14, 16, 13, 4]    # the record's picker-hours per day / 9 h (logins: 21 17 16 19 15 7);
-                                        # staffing sensitivity: change here
-    # No breaks. Not time-consistent: the picker-hours contain the breaks once and
-    # the fitted times exclude them, so this turns about 110 h of breaks into work
-    # and compensates for concurrent records under one login. Recorded presence and
-    # breaks (one person per login): presence: recorded, breaks: recorded
-    # (docs/ijpe/workforce_availability_audit.md).
-    breaks: []
-    # The operational roster (docs/ijpe/workforce_availability_audit.md, Section 6), used
-    # with presence: groups, pickers: [21, 17, 16, 19, 15, 7], breaks: drawn. The pickers
-    # of the partner's morning shift (25, 17, 19, 20, 18, 7) who work in aisles 1 to 8,
-    # by planned start (the quarter hour of their first line less the first setup); all
-    # stay to 14:30.
-    groups:
-      "2026-04-11": [["05:45", 5], ["06:15", 5], ["06:30", 1], ["06:45", 4], ["07:15", 4],
-                     ["07:30", 1], ["07:45", 1]]
-      "2026-04-13": [["05:30", 1], ["05:45", 10], ["06:00", 1], ["06:15", 1], ["06:45", 1],
-                     ["07:15", 1], ["07:30", 1], ["10:00", 1]]
-      "2026-04-14": [["05:30", 1], ["05:45", 12], ["06:00", 3]]
-      "2026-04-15": [["05:30", 1], ["05:45", 13], ["06:45", 3], ["07:15", 1], ["09:45", 1]]
-      "2026-04-16": [["05:30", 1], ["05:45", 10], ["06:00", 1], ["06:45", 1], ["09:45", 1],
-                     ["10:00", 1]]
-      "2026-04-17": [["06:00", 1], ["07:00", 1], ["07:45", 1], ["09:45", 1], ["10:15", 2],
-                     ["10:30", 1]]
+    pickers: [21, 17, 16, 19, 15, 7]    # the logins with work in aisles 1 to 8 (L); the partner's
+                                        # login-days are 25, 17, 19, 20, 18, 7 (P, a sensitivity)
+    breaks: [["08:30", "09:00"], ["11:30", "12:00"]]   # two 30-minute breaks; the times are assumed
   due_dates:                            # synthetic dispatch plan, docs/ijpe/departure_fallback.md
     hours: [10, 12, 14, 16]             # truck departures; an order is due staging_minutes earlier
     staging_minutes: 30

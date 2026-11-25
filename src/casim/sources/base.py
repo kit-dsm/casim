@@ -10,7 +10,6 @@ from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
-import pandas as pd
 
 from casim.domain_objects.sim_domain import SimWarehouseDomain
 from casim.events.base_events import Event

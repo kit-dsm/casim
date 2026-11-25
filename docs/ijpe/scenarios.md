@@ -271,7 +271,7 @@ long orders and few of them meet the target.
 **Why.** The scaled S2 shortfall (98 TE warehouse-wide at 12:00, about 21 TE
 or 8 orders in the area) is smaller than the model's throughput error: the
 week is 27 orders behind the WMS on Thursday by 12:00 and up to 50 on single
-days (`docs/ijpe/validation.md`, status of 19 November). Staffing per day is
+days (status of 19 November). Staffing per day is
 not identified from the records. Whether one scaled scenario produces a
 bottleneck is therefore not a result the model can support; where the
 bottleneck starts, relative to the baseline with common random numbers, is.

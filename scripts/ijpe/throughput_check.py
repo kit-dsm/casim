@@ -1,42 +1,29 @@
-"""System-level throughput check, each historical day simulated on its own.
+"""System-level throughput check, each historical day simulated on its own (validation
+section, Section 2: Tables 2 and 3, Figure Y).
 
 Per study day, only that day's recorded orders and lines (quantities unchanged) are
 simulated in ``scenarios/ijpe_week`` from an empty warehouse at 05:30, so no work is
 carried between days. Policy: EDD pull (a stated simulation policy, not the retailer's
-historical scheduling). Execution times: the existing specifications, unrefitted:
+historical scheduling). Execution times: ``non_picking/week.json``; every picker-day begins
+with the first setup of 215 s; two 30-minute breaks at 08:30 and 11:30 (assumed times).
+Both are the scenario's defaults. Seeds 0-9, paired across rosters:
 
-- A: ``non_picking/week.json`` (current model);
-- B: the same pools without setup and line samples >= 600 s (diagnostic sensitivity: it
-  removes long samples without placing that time anywhere else; not a model).
+- ``L`` (primary): the 95 login-days with work in aisles 1-8 (21, 17, 16, 19, 15, 7);
+- ``P`` (sensitivity): the partner's login-days (25, 17, 19, 20, 18, 7), including the 11
+  login-days that worked only in aisle 10.
 
-First setup: 215 s at the start of every picker-day (``times.first_setup_per: shift``).
-Seeds 0-9, paired across specifications and rosters.
+Reference: the WMS completion of each order, its last ``ENDE_ZEIT``.
 
-Rosters (breaks ``FIXED``: two 30-minute breaks, as the partner stated; their clock times
-08:30 and 11:30 are an assumption, the partner gave none):
+    python -m scripts.ijpe.throughput_check              # runs and summary
+    python -m scripts.ijpe.throughput_check --paper      # Table 2 and Figure Y
+    python -m scripts.ijpe.throughput_check --utilisation  # Table 3
 
-- ``P`` (primary): the partner's login-days per day (25, 17, 19, 20, 18, 7), all present
-  05:30-14:30. Includes the 11 login-days that worked only in aisle 10 as zone capacity.
-- ``L``: the 95 login-days with work in aisles 1-8 (21, 17, 16, 19, 15, 7), 05:30-14:30.
-- ``LG``: L with the arrival groups of ``scenario.yaml`` (each login's first WMS line less
-  215 s, rounded down to the quarter hour: first activity, not verified arrival).
-
-In every roster the zone logins' 1,386 records outside the modelled orders (616 aisle-10
-lines, orders of several logins, lines without a pick node) are not modelled: their time is
-available for aisles 1-8 in the simulation.
-
-Reference: the WMS completion of each order, its last ``ENDE_ZEIT`` (unchanged).
-
-    uv run python -m scripts.ijpe.throughput_check
-
-Figures ``docs/ijpe/figures/throughput_check.{png,pdf}`` (P) and
-``throughput_check_rosters.{png,pdf}`` (all rosters); tables in
-``scenarios/ijpe_week/outputs/throughput_check/``.
+Tables go to ``scenarios/ijpe_week/outputs/throughput_check/`` (ignored), the figure to
+``docs/ijpe/figures/system_level.{png,pdf}``.
 """
 
 from __future__ import annotations
 
-import json
 import shutil
 import sys
 from multiprocessing import get_context
@@ -50,24 +37,15 @@ from scenarios.ijpe.source import STUDY_DAYS
 WEEK = Path("scenarios/ijpe_week")
 CANONICAL = Path("scenarios/ijpe/data/canonical")
 OUT = WEEK / "outputs" / "throughput_check"
-FIT_A = Path("scenarios/ijpe/data/non_picking/week.json")
-FIT_B = OUT / "week_b600.json"
+FIT = Path("scenarios/ijpe/data/non_picking/week.json")
 SEEDS = range(10)
-SPECS = ("A", "B")
-FIXED = "source.roster.breaks=[['08:30','09:00'],['11:30','12:00']]"
-ROSTERS = {"P": [25, 17, 19, 20, 18, 7], "L": [21, 17, 16, 19, 15, 7], "LG": [21, 17, 16, 19, 15, 7]}
+ROSTERS = {"L": [21, 17, 16, 19, 15, 7], "P": [25, 17, 19, 20, 18, 7]}
 GRID_H = np.arange(5.5, 20.01, 0.25)
 SHIFT_END_H = 14.5
 
 
 def make_inputs() -> None:
-    """Spec B's fit and each day's own order and line tables."""
-    if not FIT_B.exists():
-        fit = json.loads(FIT_A.read_text())
-        fit["setup_s"] = [s for s in fit["setup_s"] if s < 600.0]
-        fit["line_s"] = [[s for s in c if s < 600.0] for c in fit["line_s"]]
-        FIT_B.parent.mkdir(parents=True, exist_ok=True)
-        FIT_B.write_text(json.dumps(fit))
+    """Each day's own order and line tables."""
     orders = pd.read_csv(CANONICAL / "orders.csv", dtype=str)
     lines = pd.read_csv(CANONICAL / "lines.csv", dtype=str)
     for day in STUDY_DAYS:
@@ -82,26 +60,22 @@ def make_inputs() -> None:
             shutil.copy(CANONICAL / name, folder / name)
 
 
-def run_dir(roster: str, spec: str, day: str, seed: int) -> Path:
-    return OUT / "runs" / roster / spec / day / f"s{seed}"
+def run_dir(roster: str, day: str, seed: int) -> Path:
+    return OUT / "runs" / roster / day / f"s{seed}"
 
 
-def run_case(task: tuple[str, str, str, int]) -> None:
+def run_case(task: tuple[str, str, int]) -> None:
     from casim.run import compose_scenario, run
-    roster, spec, day, seed = task
-    out = run_dir(roster, spec, day, seed).resolve()
+    roster, day, seed = task
+    out = run_dir(roster, day, seed).resolve()
     if (out / "facts" / "orders.csv").exists():
         return
     n = ROSTERS[roster][STUDY_DAYS.index(day)]
-    overrides = ["decisions=edd", f"source.tables={(OUT / 'days' / day).resolve().as_posix()}",
-                 f"source.epoch={day}", f"source.roster.days=[{day}]", f"source.roster.pickers=[{n}]",
-                 FIXED, "+source.times.first_setup_per=shift", "source.disruptions={}",
-                 f"source.times.seed={seed}"]
-    fit = FIT_A if spec == "A" else FIT_B     # absolute: the tables are the day's folder
-    overrides.append(f"source.times.fit={fit.resolve().as_posix()}")
-    if roster == "LG":
-        overrides.append("+source.roster.presence=groups")
-    run(compose_scenario(WEEK, overrides, out))
+    run(compose_scenario(WEEK, [
+        "decisions=edd", f"source.tables={(OUT / 'days' / day).resolve().as_posix()}",
+        f"source.epoch={day}", f"source.roster.days=[{day}]", f"source.roster.pickers=[{n}]",
+        "source.disruptions={}", f"source.times.seed={seed}",
+        f"source.times.fit={FIT.resolve().as_posix()}"], out))
 
 
 def wms() -> dict[str, pd.Series]:
@@ -116,85 +90,44 @@ def wms() -> dict[str, pd.Series]:
     return out
 
 
-def simulated(roster: str, spec: str, day: str, seed: int) -> pd.Series:
-    orders = pd.read_csv(run_dir(roster, spec, day, seed) / "facts" / "orders.csv").set_index("order_id")
-    return orders["completion"].fillna(np.inf) / 3600
+def quantile(s: pd.Series, p: float) -> float:
+    return float(np.quantile(s[np.isfinite(s)], p)) if np.isfinite(s).any() else np.inf
 
 
 def summary(record: dict[str, pd.Series]) -> tuple[pd.DataFrame, pd.DataFrame]:
     curves, rows = [], []
     for day in STUDY_DAYS:
         ref = record[day]
-        curves += [{"roster": "WMS", "spec": "WMS", "day": day, "seed": 0, "hour": h,
+        curves += [{"roster": "WMS", "day": day, "seed": 0, "hour": h,
                     "done": float((ref <= h).mean())} for h in GRID_H]
         for roster in ROSTERS:
-            for spec in SPECS:
-                for seed in SEEDS:
-                    sim = simulated(roster, spec, day, seed).reindex(ref.index)
-                    assert sim.notna().all(), (roster, spec, day, seed)
-                    curves += [{"roster": roster, "spec": spec, "day": day, "seed": seed,
-                                "hour": h, "done": float((sim <= h).mean())} for h in GRID_H]
-                    gap = (sim.clip(upper=24) - ref) * 60
-                    q = lambda s, p: float(np.quantile(s[np.isfinite(s)], p)) if np.isfinite(s).any() else np.inf
-                    rows.append({"roster": roster, "spec": spec, "day": day, "seed": seed,
-                                 "orders": len(ref),
-                                 **{f"done_{h}": float((sim <= h).mean()) for h in (10, 12, SHIFT_END_H)},
-                                 "unfinished_1430": int((sim > SHIFT_END_H).sum()),
-                                 "last_h": float(sim[np.isfinite(sim)].max()),
-                                 "t50_minus_wms_min": (q(sim, .5) - q(ref, .5)) * 60,
-                                 "t90_minus_wms_min": (q(sim, .9) - q(ref, .9)) * 60,
-                                 "order_gap_mean_min": float(gap.mean()),
-                                 "order_gap_mae_min": float(gap.abs().mean())})
+            for seed in SEEDS:
+                orders = pd.read_csv(run_dir(roster, day, seed) / "facts" / "orders.csv")
+                sim = (orders.set_index("order_id")["completion"].fillna(np.inf) / 3600
+                       ).reindex(ref.index)
+                assert sim.notna().all(), (roster, day, seed)
+                curves += [{"roster": roster, "day": day, "seed": seed, "hour": h,
+                            "done": float((sim <= h).mean())} for h in GRID_H]
+                rows.append({"roster": roster, "day": day, "seed": seed, "orders": len(ref),
+                             **{f"done_{h}": float((sim <= h).mean()) for h in (10, 12, SHIFT_END_H)},
+                             "unfinished_1430": int((sim > SHIFT_END_H).sum()),
+                             "t50_minus_wms_min": (quantile(sim, .5) - quantile(ref, .5)) * 60})
     return pd.DataFrame(curves), pd.DataFrame(rows)
 
 
-def figure(curves: pd.DataFrame, rosters: list[str], name: str, title: str) -> None:
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    colors = {("P", "A"): "#2563eb", ("P", "B"): "#d97706", ("L", "A"): "#059669",
-              ("L", "B"): "#a3e635", ("LG", "A"): "#7c3aed", ("LG", "B"): "#f472b6"}
-    fig, axes = plt.subplots(2, 3, figsize=(12.5, 7), sharex=True, sharey=True)
-    for ax, day in zip(axes.flat, STUDY_DAYS):
-        for roster in rosters:
-            for spec in SPECS:
-                g = curves[(curves.day == day) & (curves.roster == roster) & (curves.spec == spec)]
-                band = g.groupby("hour")["done"].agg(["mean", "min", "max"])
-                c = colors[(roster, spec)]
-                ax.fill_between(band.index, band["min"], band["max"], color=c, alpha=0.18, lw=0)
-                ax.plot(band.index, band["mean"], color=c, lw=1.5, label=f"{roster}, {spec}")
-        w = curves[(curves.day == day) & (curves.roster == "WMS")]
-        ax.plot(w.hour, w.done, color="black", lw=1.8, ls="--", label="WMS (last ENDE)")
-        ax.axvline(SHIFT_END_H, color="grey", lw=0.9, ls=":")
-        ax.set_title(pd.Timestamp(day).strftime("%a %d %b"))
-        ax.grid(alpha=0.3)
-        ax.set_xlim(5.5, 17)
-    for ax in axes[1]:
-        ax.set_xlabel("hour of day (dotted: 14:30 shift end)")
-    for ax in axes[:, 0]:
-        ax.set_ylabel("share of the day's orders completed")
-    axes[0, 0].legend(loc="lower right", fontsize=7.5)
-    fig.suptitle(title, fontsize=10.5)
-    fig.tight_layout()
-    for ext in ("png", "pdf"):
-        fig.savefig(Path("docs/ijpe/figures") / f"{name}.{ext}", dpi=150)
-    plt.close(fig)
-
-
 def paper() -> None:
-    """The manuscript's system-level figure and table from the existing runs (spec A only):
-    L primary, P as staffing sensitivity; band and brackets: min-max over the ten seeds."""
+    """Table 2 and Figure Y: L primary, P as staffing sensitivity; band and brackets:
+    min-max over the ten seeds."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     curves, runs = pd.read_csv(OUT / "curves.csv"), pd.read_csv(OUT / "runs.csv")
-    runs = runs[runs["spec"] == "A"]
     record = wms()
     rows = []
     for day in STUDY_DAYS:
         row = {"day": pd.Timestamp(day).strftime("%a %d %b"), "orders": len(record[day]),
                "wms_10": float((record[day] <= 10).mean()), "wms_12": float((record[day] <= 12).mean())}
-        for roster in ("L", "P"):
+        for roster in ROSTERS:
             g = runs[(runs["roster"] == roster) & (runs["day"] == day)]
             assert len(g) == len(SEEDS)
             for col, key in (("done_10", "10"), ("done_12", "12"), ("t50_minus_wms_min", "t50"),
@@ -212,7 +145,7 @@ def paper() -> None:
         for roster, color, lw, alpha, label in (
                 ("P", "#9a9a9a", 1.0, 0.0, "CASIM, P (sensitivity), mean of 10 seeds"),
                 ("L", "#2a78d6", 1.5, 0.25, "CASIM, L (primary), mean and range of 10 seeds")):
-            g = curves[(curves.day == day) & (curves.roster == roster) & (curves.spec == "A")]
+            g = curves[(curves.day == day) & (curves.roster == roster)]
             band = g.groupby("hour")["done"].agg(["mean", "min", "max"])
             if alpha:
                 ax.fill_between(band.index, band["min"], band["max"], color=color, alpha=alpha, lw=0)
@@ -239,7 +172,7 @@ def paper() -> None:
 
 
 def utilisation() -> None:
-    """Busy share of the 05:30-14:30 shift per day, from confirmations and the existing runs.
+    """Table 3: busy share of the 05:30-14:30 shift per day, from confirmations and the runs.
 
     WMS, for the zone logins of the day (the L population), all their records with a
     confirmation in the shift: busy is the sum of intervals between consecutive
@@ -269,13 +202,12 @@ def utilisation() -> None:
         n = len(logins)
         row = {"day": day, "logins": n, "wms_busy_9h": busy / (n * 9 * 3600),
                "wms_span_9h": span / (n * 9 * 3600)}
-        for roster in ("L", "P"):
+        for roster in ROSTERS:
             k = ROSTERS[roster][STUDY_DAYS.index(day)]
-            shares = []
-            for seed in SEEDS:
-                tours = pd.read_csv(run_dir(roster, "A", day, seed) / "facts" / "tours.csv")
-                shares.append((tours["end"] - tours["start"]).sum() / (k * 3600))
-            shares = np.array(shares)
+            shares = np.array([
+                (lambda tours: (tours["end"] - tours["start"]).sum() / (k * 3600))(
+                    pd.read_csv(run_dir(roster, day, seed) / "facts" / "tours.csv"))
+                for seed in SEEDS])
             row.update({f"{roster}_pickers": k, f"{roster}_busy_9h": shares.mean() / 9,
                         f"{roster}_busy_9h_min": shares.min() / 9,
                         f"{roster}_busy_9h_max": shares.max() / 9,
@@ -286,7 +218,7 @@ def utilisation() -> None:
     w = table["logins"] / table["logins"].sum()
     for c in ("wms_busy_9h", "wms_span_9h"):
         total[c] = (table[c] * w).sum()
-    for roster in ("L", "P"):
+    for roster in ROSTERS:
         k = table[f"{roster}_pickers"]
         total[f"{roster}_pickers"] = k.sum()
         for c in ("busy_9h", "util_8h"):
@@ -305,34 +237,15 @@ def main() -> None:
         utilisation()
         return
     make_inputs()
-    todo = [(r, s, d, k) for r in ROSTERS for s in SPECS for d in STUDY_DAYS for k in SEEDS]
+    todo = [(r, d, k) for r in ROSTERS for d in STUDY_DAYS for k in SEEDS]
     with get_context("spawn").Pool(6, maxtasksperchild=1) as pool:
         for k, _ in enumerate(pool.imap_unordered(run_case, todo)):
             if (k + 1) % 60 == 0:
                 print("runs done", k + 1, flush=True)
-    record = wms()
-    curves, runs = summary(record)
+    curves, runs = summary(wms())
     curves.to_csv(OUT / "curves.csv", index=False)
     runs.to_csv(OUT / "runs.csv", index=False)
-    pd.set_option("display.width", 250)
-    wms_row = pd.DataFrame([{"day": d, **{f"done_{h}": float((record[d] <= h).mean()) for h in (10, 12, SHIFT_END_H)},
-                             "orders": len(record[d]), "last_h": float(record[d].max())} for d in STUDY_DAYS])
-    print("== WMS")
-    print(wms_row.round(3).to_string(index=False))
-    stats = runs.groupby(["roster", "spec", "day"]).agg(
-        done_10=("done_10", "mean"), done_12=("done_12", "mean"), done_1430=("done_14.5", "mean"),
-        unfinished=("unfinished_1430", "mean"), unfinished_max=("unfinished_1430", "max"),
-        last_h=("last_h", "mean"), t50_min=("t50_minus_wms_min", "mean"), t90_min=("t90_minus_wms_min", "mean"),
-        gap_mean_min=("order_gap_mean_min", "mean"), gap_mae_min=("order_gap_mae_min", "mean"))
-    stats.to_csv(OUT / "summary.csv")
-    print("== simulation (means over seeds 0-9; t50/t90: time to 50 %/90 % of orders minus WMS, min)")
-    print(stats.round(2).to_string())
-    figure(curves, ["P"], "throughput_check",
-           "Each day simulated on its own, partner roster P (25/17/19/20/18/7, 05:30-14:30, two 30-min breaks), "
-           "EDD pull, seeds 0-9 (band: min-max)")
-    figure(curves, ["P", "L", "LG"], "throughput_check_rosters",
-           "Roster sensitivity: P partner login-days, L zone login-days, LG zone login-days with first-activity "
-           "arrivals; two 30-min breaks; EDD pull; seeds 0-9")
+    print(runs.groupby(["roster", "day"]).mean(numeric_only=True).round(3).to_string())
 
 
 if __name__ == "__main__":

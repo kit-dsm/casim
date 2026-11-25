@@ -22,18 +22,11 @@ Only the conversion script reads the workbook.
 
 Parameters under `source` in `scenario.yaml`, produced by `source.py`:
 
-- `roster`: every day 05:30 to 14:30, 12, 13, 14, 16, 13 and 4 pickers: the
-  record's picker-hours per day divided by the 9-hour shift (the record has
-  21, 17, 16, 19, 15 and 7 logins, many present for part of the day), without
-  breaks. This is not time-consistent: the picker-hours contain the breaks once
-  and the fitted times exclude them, so the roster turns about 110 h of
-  breaks into working time (`docs/ijpe/workforce_availability_audit.md`).
-  The proposed operational roster is `roster.presence: groups` (the partner's
-  pickers who work in aisles 1 to 8, by planned start, all to 14:30, listed in
-  `roster.groups`) with `roster.breaks: drawn` (one absence per break window
-  from the zone's recorded break spells) and `roster.pickers: [21, 17, 16, 19,
-  15, 7]`; `presence: recorded` with `breaks: recorded` is the trace diagnostic;
-  change them here;
+- `roster`: every day 05:30 to 14:30, 21, 17, 16, 19, 15 and 7 pickers (the logins
+  with work in aisles 1 to 8, staffing L of the validation), two 30-minute breaks at
+  08:30 and 11:30 (assumed times); every picker-day begins with the first setup of
+  215 s. The partner's login-days (25, 17, 19, 20, 18, 7) are the staffing
+  sensitivity P (`source.roster.pickers=[...]`);
 - `due_dates`: the synthetic dispatch plan (`docs/ijpe/departure_fallback.md`):
   a store's slot at 10, 12, 14 or 16 h minus 30 minutes of staging;
 - `times`: each order line's and setup's time drawn from the fit with
@@ -70,10 +63,11 @@ volume is the whole 10:00 slot, 24 % short).
 
 ## Decisions
 
-`edd` (default) and `fifo`: the pull of `scenarios/ijpe` (pick lists of one
-order, routed once with U-shape; each idle picker takes the next tour, every
-idle picker at once, `per_resource`), by earliest due date or first in first
-out.
+`edd` (default): the pull of `scenarios/ijpe` (pick lists of one order, routed once
+with U-shape; each idle picker takes the open tour due first, every idle picker at
+once, `per_resource`). The reaction policies of P4.1: `submitted` (push plan at the
+shift start, re-plan every unstarted tour at a disruption), `append_only`,
+`no_reaction` and `rolling` (one tour per picker at a time).
 
 ## How to run
 
@@ -83,13 +77,12 @@ python -m scripts.ijpe.disruptions          # once: the P2.1 selections
 python -m scripts.ijpe.fit_non_picking      # once: the fit, also week.json
 python -m casim run scenarios/ijpe_week
 python -m casim run scenarios/ijpe_week variants=scenario1 source.times.seed=7
-python -m casim run scenarios/ijpe_week decisions=fifo variants=scenario4
+python -m casim run scenarios/ijpe_week decisions=submitted variants=scenario4
 ```
 
 ## Expected outputs
 
 CASIM's outputs; `facts/orders.csv` marks the affected orders. Times are
 seconds from midnight of 11 April; day `d` starts at `(d - 11 April) * 86400`.
-Seed 0, EDD, no disruption: 632 orders by 10:00 against the WMS's 626 over
-six days, 938 by 12:00 against 1,031; 108 orders carry over to the next
-morning, 30 Friday orders are open at the end of the stream.
+The validated configuration is the default; `scripts/ijpe/throughput_check.py` runs
+each day of it on its own (`docs/ijpe/validation_section.md`, Section 2).

@@ -35,7 +35,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from scripts.ijpe.part2 import GRID, MUTED, STYLE, _plt, _save
+from scripts.ijpe.part2 import GRID, MUTED, _plt, _save
 
 ROOT = Path("scenarios/ijpe_week/outputs")
 PART2, DEPART, OUT = ROOT / "part2", ROOT / "departure", ROOT / "final"

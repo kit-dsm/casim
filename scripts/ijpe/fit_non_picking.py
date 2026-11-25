@@ -3,7 +3,7 @@
 For each study day, fits on the other five days (leave one day out) what the
 recorded days show of three parts, each measured on a picker's time without
 any WMS record, and writes the fit to ``scenarios/ijpe/data/non_picking/<day>.json``
-(confidential, not committed). ``source.non_picking=fitted`` reads it; the
+(confidential, not committed). ``scenarios/ijpe`` reads it; the
 source realizes the times of a run from it (``casim.domain_objects.process_truth``).
 
 - breaks, tied to the clock: per break window (``BREAK_WINDOWS`` of the
@@ -40,7 +40,7 @@ own order's scans alone (its duration plus the time since the order's
 previous line ended, net of the walk), for orders with and without overlap.
 If the overlapping orders were picked by a person of their own, their lines
 look like the others. The source settings (speed, setup, presence) are those of
-``variants=calibrated``.
+``scenarios/ijpe``.
 
     python -m scripts.ijpe.fit_non_picking
 
@@ -72,7 +72,6 @@ FIT_DIR = DATA / "non_picking"
 Interval = tuple[float, float]               # (start, end) in seconds
 QUANTITY_BOUNDS = (6, 12, 24)                # classes: <= 6, 7-12, 13-24, > 24 packages
 MIN_ORDER_LINES = 10                         # line samples of an order that estimates the order factor
-PARTNER_GAP_S = 5400.0                       # the partner removed pickers with gaps over 1.5 h
 
 
 def quantity_class(quantity: float, bounds: Sequence[int] = QUANTITY_BOUNDS) -> int:
@@ -368,48 +367,12 @@ def fit(days: Sequence[Observations], bounds: Sequence[int] = QUANTITY_BOUNDS) -
             "order_sd": order_sd}
 
 
-def break_draws(observed: Mapping[str, Observations], rosters: Mapping[str, Mapping]
-                ) -> dict[str, list[dict]]:
-    """The absences of the week's operational roster (scenarios/ijpe_week,
-    ``roster.breaks: drawn``), by day type (``saturday``, ``weekday``): per break
-    window, the share of logins present in it whose break spell (``break_spells``,
-    every login) is at most ``PARTNER_GAP_S``, and the (start, duration) of those
-    spells. A login with a longer spell is left out of the window: the partner
-    removed pickers with gaps over 1.5 h. Drawn one per window and picker, as the
-    fit excludes one spell per window from the pools, whether it lies in the
-    day's break slot or not."""
-    draws = {}
-    for kind in ("weekday", "saturday"):
-        days = [d for d in STUDY_DAYS if (pd.Timestamp(d).weekday() == 5) == (kind == "saturday")]
-        entries = []
-        for low, high in BREAK_WINDOWS:
-            samples, present = [], 0
-            for day in days:
-                spells = {}
-                for picker, start, duration in observed[day].break_spells:
-                    if low <= start < high:
-                        spells[picker] = (start, duration)
-                for picker, span in rosters[day].items():
-                    if _overlap(span, (low, high)) <= 0:
-                        continue
-                    if picker in spells and spells[picker][1] > PARTNER_GAP_S:
-                        continue
-                    present += 1
-                    if picker in spells:
-                        samples.append(list(spells[picker]))
-            entries.append({"window": [low, high], "share": len(samples) / present if present else 0.0,
-                            "samples": sorted(samples)})
-        draws[kind] = entries
-    return draws
-
-
 def calibrated_source(day: str) -> ScenarioSource:
-    """The recorded day with the source settings of ``variants=calibrated``."""
-    cfg = compose_scenario(SCENARIO, ["variants=calibrated"])
-    settings = OmegaConf.to_container(cfg.source, resolve=True)
+    """The recorded day with the source settings of ``scenarios/ijpe``."""
+    settings = OmegaConf.to_container(compose_scenario(SCENARIO, []).source, resolve=True)
     settings = {key: settings[key] for key in (
         "shift_start_s", "pause_threshold_s", "speed", "time_per_pick", "tour_setup_time",
-        "per_unit_s", "setup_in_gap", "presence")}
+        "setup_in_gap", "stops_in_tours", "presence")}
     return ScenarioSource(DATA, day=day, **settings)
 
 
@@ -436,10 +399,9 @@ def main() -> None:
     if "--without-first-lines" in sys.argv:
         without_first_lines()
         return
-    observed, rosters = {}, {}
+    observed = {}
     for day in STUDY_DAYS:
         source = calibrated_source(day)
-        rosters[day] = source.replay.roster()
         observed[day] = observe(source.replay, foreign_records(source), BREAK_WINDOWS, BREAK_MIN_S)
         o = observed[day]
         hours = {k: round(v / 3600, 1) for k, v in o.non_picking_s().items()}
@@ -458,12 +420,6 @@ def main() -> None:
     # The week (scenarios/ijpe_week) is an experiment, not a validation: one fit
     # on all six days.
     week = fit([observed[day] for day in STUDY_DAYS])
-    # The break of every login and window as found (also on picker-days with
-    # overlapping orders): the recorded breaks of the week's roster
-    # (scenarios/ijpe_week, roster.breaks=recorded); logins numbered per day by first line.
-    week["break_spells"] = {day: [list(s) for s in observed[day].break_spells]
-                            for day in STUDY_DAYS}
-    week["break_draws"] = break_draws(observed, rosters)
     (FIT_DIR / "week.json").write_text(json.dumps(week))
     print(f"fit for the week: setup mean {np.mean(week['setup_s']):.0f} s, line means "
           f"{[round(float(np.mean(c)), 1) for c in week['line_s']]}")

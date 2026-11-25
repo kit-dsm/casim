@@ -16,7 +16,7 @@
 # still counts their old planned ends in the pickers' availability
 # (StateAdapter.available_from), so the rebuilt tours are planned after the old
 # queue; with forecast start times this moves no start, it only changes which
-# picker the scheduler prefers (docs/ijpe/status.md).
+# picker the scheduler prefers.
 batch:
   problem_class: OBRSP
   state_information:

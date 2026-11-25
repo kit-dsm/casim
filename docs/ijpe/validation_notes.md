@@ -6,11 +6,15 @@ Supports `docs/ijpe/validation_section.md`. All runs of 24 November 2026.
 
 | Analysis | Script | Configuration | Outputs (ignored) |
 |---|---|---|---|
-| Execution-time holdout | `scripts/ijpe/order_holdout.py` | `scenarios/ijpe`, `variants=calibrated`, `source.presence=arrival`, `source.non_picking=fitted`; fit `non_picking/<day>.json` (held out), `non_picking_without_first_lines/<day>.json` (first-line sensitivity), `non_picking/week.json` (in sample); 40 seeds each | `scenarios/ijpe/outputs/order_holdout/` |
-| System-level check | `scripts/ijpe/throughput_check.py --paper` (reads the existing runs) | `scenarios/ijpe_week`, `decisions=edd`, one day per run, fit `non_picking/week.json`, `first_setup_per: shift`, breaks 08:30 and 11:30, rosters L and P, seeds 0–9 | `scenarios/ijpe_week/outputs/throughput_check/` |
+| Execution-time holdout | `scripts/ijpe/order_holdout.py --run` | `scenarios/ijpe` (its default: the fitted day, EDD pull) with `source.presence=arrival`; fit `non_picking/<day>.json` (held out), `non_picking_without_first_lines/<day>.json` (first-line sensitivity), `non_picking/week.json` (in sample); 40 seeds each | `scenarios/ijpe/outputs/order_holdout/` |
+| System-level check | `scripts/ijpe/throughput_check.py`, then `--paper` and `--utilisation` | `scenarios/ijpe_week` (its default: breaks 08:30 and 11:30, first setup per picker-day), `decisions=edd`, one day per run, rosters L and P, seeds 0-9 | `scenarios/ijpe_week/outputs/throughput_check/` |
 
-The throughput runs (18:35) postdate the last change of the week source, process truth,
-events and fit they use. Spec B runs exist in the same folder and are not used.
+The data chain is `scripts/ijpe/convert.py` (cache), `scripts/ijpe/canonical.py`
+(canonical tables), `scripts/ijpe/disruptions.py` (scenario selections) and
+`scripts/ijpe/fit_non_picking.py` (the fits, also with `--without-first-lines`).
+Rebuilt on 25 November 2026: the six fits without first-line samples came out byte-identical
+to the earlier ones, and Tables 2 and 3 of the validation section were reproduced exactly
+from the runs.
 
 ## Checks of the execution-time comparison
 

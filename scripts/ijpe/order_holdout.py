@@ -63,7 +63,7 @@ from scripts.ijpe.wms_export import lines as export_lines
 
 DIRECTORY = OUTPUTS / "order_holdout"
 FIGURES = SCENARIO.parents[1] / "docs" / "ijpe" / "figures"
-BASE = ["variants=calibrated", "source.presence=arrival", "source.non_picking=fitted"]
+BASE = ["source.presence=arrival"]
 FITS = {"heldout": [], "insample": ["source.fit=non_picking/week.json"],
         "corrected": ["source.fit=non_picking_without_first_lines/{day}.json"]}
 SEEDS = {"heldout": range(40), "insample": range(40), "corrected": range(40)}
@@ -290,7 +290,7 @@ def main() -> None:
     print(f"route inside the interval: recorded {route['recorded_m'].mean():.1f} m, U-shape "
           f"{route['ushape_m'].mean():.1f} m, mean {route['diff_s'].mean():.1f} s, median "
           f"{route['diff_s'].median():.1f} s")
-    for fit in ("heldout", "corrected"):
+    for fit in ("heldout",):   # Figures X and S1 of the validation section
         plot_main(cohort, pd.concat(draws[fit].values()), pooled.loc[fit],
                   f"execution_time_{fit}")
         plot_days(cohort, draws[fit], f"execution_time_days_{fit}")

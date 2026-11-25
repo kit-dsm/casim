@@ -56,7 +56,7 @@ SCENARIOS = {
 EVENTS = {"S1": 2 * DAY + 7.5 * 3600, "S2": 5 * DAY + 9.5 * 3600,
           "S3": 4 * DAY + 8.5 * 3600, "S4": 4 * DAY + 6.5 * 3600,
           "S24": 5 * DAY + 9.5 * 3600}
-ROSTER = [12, 13, 14, 16, 13, 4]
+ROSTER = [21, 17, 16, 19, 15, 7]   # staffing L, the default of scenarios/ijpe_week
 SENSITIVITY = {
     "main": [],
     "speed-10": ["source.pickers.speed=2075.4"],

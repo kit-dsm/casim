@@ -191,7 +191,7 @@ def test_stops_inside_a_tour_become_pauses_of_their_recorded_length():
 
 
 def test_the_recorded_plan_keeps_assignment_tour_order_and_line_order(default):
-    # Historical replay (docs/ijpe/workforce_availability_audit.md, Section 14): each
+    # Historical replay: each
     # order on its recorded picker, a picker's tours in the order of their first
     # recorded line (order 2 inside order 1 runs after it, not merged, not moved to
     # the idle picker 1), and each tour's lines in recorded order (order 1: article
