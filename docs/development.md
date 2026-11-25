@@ -5,38 +5,15 @@ deferred and why, and which design decisions are still open. The rules every com
 in `AGENTS.md`; the model is described in `docs/concepts.md` and what has been checked in
 `docs/validation.md`.
 
-## Now: a stable base for the IJPE revision
+## Now: the IJPE revision on a frozen core
 
-The IJPE revision (due 27 December 2026, plan in `docs/ijpe/plan.md`) needs a stable core. The
-core is therefore finished to a frozen base, tagged `core-ijpe-base`, from which the branch
-`codex/ijpe-revision` is created. After the freeze:
+The IJPE revision (due 27 December 2026, plan in `docs/ijpe/plan.md`) runs on the branch
+`codex/ijpe-revision`, created from the tag `core-ijpe-base`. Until then:
 
-- the IJPE branch may change the core only for the changes its plan lists in Section 4
-  (C1 disruptions as exogenous information, C2 affected-order flag, C3 decision log with
-  candidate scores and solve times, C4 `picks.csv` and service measures, C5 the two dock fixes, C6 one definition of
-  the tours a replanning decision may revise, C7 departures in request order),
-  each with a test and with every other baseline unchanged;
+- the branch changes the core only for the changes listed in Section 4 of the plan, each with
+  a test and with every other baseline unchanged;
 - any other change to the core needs the user's approval first;
-- the effect of every core change is reported on the baseline tiers and on the IJPE reference
-  run.
-
-Steps to the freeze:
-
-| Step | State |
-|---|---|
-| Planned drafts follow their resource's committed queue, because every commitment policy reads their times | done |
-| `tours.csv` leaves the start of a never-started draft or cancelled tour empty | done |
-| The audit reports the orders still open at the end of a run | done |
-| Documentation reduced to README, concepts, scenarios, validation and this backlog | done |
-| Comparison with the base version (`docs/validation.md`): walk-or-wait and analytic waiting identical, Henn differs with four known causes | done |
-| Full tier (60 runs equal), tests (134 pass) and `casim check --all`; tag `core-ijpe-base`; `codex/ijpe-revision` created from the tag | done |
-
-The first task on the IJPE branch, C1, is done there: `TruckDisruption` changes the due dates
-of the orders the source names and cancels nothing; cancellation happens only through the
-replanning decision's revision scope. The replanning decision does not cancel the same tours as
-the old handler, which cancelled tours in the affected due-time window in dictionary order until
-the transport-unit volume was reached; with `freeze_from: pending` every unstarted tour is
-revisable. The reproduction (P2.2) records this as a changed definition.
+- the effect of every core change is reported on the baseline tiers and on the IJPE baselines.
 
 ## Deferred until after the IJPE revision
 
@@ -127,6 +104,20 @@ Each item says what and why. The order is a proposal.
 - Documentation of each strategy of `docs/concepts.md` as an annotated configuration checked by
   `casim check`, and a `casim catalog` that lists every status, policy, condition, trigger and
   card.
+- **Dead code in the core.** `casim.viz`: `DashLogger` is never attached by `casim run`,
+  `gantt_chart` is imported nowhere, and the Dash app reads pickles nothing writes.
+  `casim.envs`: a Gymnasium stub with empty methods and no learnable problem, with the `action`
+  argument of `DecisionEngine.on_trigger` that serves only it. `casim check`'s branch for legacy
+  config directories (none is left), the empty `NOT_PORTED` and the nonexistent
+  `casim.runner` in `scenario_check.py`, the errors for the removed keys `exogenous:` and
+  `solver.output`, the one-implementation protocol `decision_engine/interfaces.py`, and the
+  `DataLoader`/`SourceLoader` pair that only hands `source.initial_state()` to the engine.
+  Removing them changes no result.
+- **Rules that serve one scenario.** `ProcessTruth.first_setup_per_shift`, the
+  `affected_order_ids` read with `getattr` in `outputs/facts.py`, `TruckDisruption`,
+  `casim.sources.order_stream` and `grid_layout` serve IJPE only (approved as core changes of
+  the plan's Section 4). After the revision each gets a second user or moves into the
+  scenario (AGENTS.md, scenarios rule 3).
 
 ### Model extensions (not planned)
 

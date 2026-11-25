@@ -27,8 +27,8 @@ data, so they are confidential and ignored like the export;
 `python -m scripts.ijpe.data` writes them from the cache. Only that
 script and the data audit (`scripts/ijpe/audit.py`) read the workbook.
 
-`layout.csv` is the warehouse's grid layout, a copy of the tracked
-`scenarios/scenario_ijpe/data/layout.csv`, read by `casim.sources.grid_layout`.
+`layout.csv` is the warehouse's grid layout, a copy of the submitted model's
+`scenarios/scenario_ijpe/data/layout.csv` on `main`, read by `casim.sources.grid_layout`.
 
 `non_picking/<day>.json` holds the fit of breaks, tour setup and line time for
 each study day on the other five days, written by

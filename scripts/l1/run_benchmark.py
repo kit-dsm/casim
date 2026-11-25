@@ -1,4 +1,4 @@
-"""Task B.4: run the L1 subset and write the three comparisons per instance and pipeline.
+"""Run the L1 subset and write the three comparisons per instance and pipeline.
 
 1. Simulator: CASIM (one decision at t = 0) against the direct algorithm calls.
 2. Algorithm drift: the direct result against CASOP's published v0.1.0 result.

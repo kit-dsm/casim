@@ -32,7 +32,7 @@ longer used.
 
 ## 4. The time model's main open assumption: long silent gaps
 
-The fitted model (`non_picking/week.json`, `scripts/ijpe/fit_non_picking.py`) has three
+The fitted model (`non_picking/week.json`, `scripts/ijpe/fit.py`) has three
 parts:
 
 - line time per quantity class: times between completions net of the walk, from

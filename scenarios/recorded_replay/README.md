@@ -1,8 +1,7 @@
 # Recorded-replay verification scenario
 
-The smallest replay of a recorded picking day (`docs/ijpe/plan.md`,
-R1.3): two pickers, five recorded lines, two overlapping orders, one pause, every
-start and end derived by hand. The source is the scenario's own `source.py`
+The smallest replay of a recorded picking day: two pickers, five recorded lines, two
+overlapping orders, one pause, every start and end derived by hand. The source is the scenario's own `source.py`
 over the library module `casim.sources.recorded`, which the IJPE replay uses
 on the warehouse's data.
 

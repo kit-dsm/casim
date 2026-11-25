@@ -1,4 +1,4 @@
-"""Capture the synthetic two-picker dock run for Task 4.9 parity."""
+"""The synthetic two-picker dock run against its recorded trace."""
 
 import copy
 import json

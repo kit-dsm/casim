@@ -26,11 +26,13 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from omegaconf import OmegaConf
 from scipy import stats
 
+from casim.run import compose_scenario
 from casim.sources.grid_layout import GridLayout
-from scenarios.ijpe.source import store_slot
-from scripts.ijpe import CACHE, CANONICAL, FIGURES, OUTPUTS, STUDY_DAYS
+from scenarios.ijpe.source import clock, store_slot
+from scripts.ijpe import CACHE, CANONICAL, FIGURES, OUTPUTS, SCENARIO, STUDY_DAYS
 from scripts.ijpe.fit import BREAK_MIN_S, day_lines
 from scripts.ijpe.wms_export import lines as export_lines
 
@@ -74,7 +76,49 @@ def _write(table: pd.DataFrame, name: str, **kwargs) -> None:
     table.to_csv(REPORT / f"{name}.csv", **kwargs)
 
 
-# --- Validation, Section 1: held-out execution time ---------------------------------------
+# The case's settings come from the scenario files, as a run composes them, so that the
+# report cannot drift from the runs: rosters, shift, dispatch plan and disruption times.
+
+def sweep(name: str) -> dict:
+    """The axes of a sweep file."""
+    return OmegaConf.to_container(OmegaConf.load(SCENARIO / "sweep" / f"{name}.yaml"))
+
+
+def source_config(*cases: dict):
+    """``source`` of ``scenario.yaml`` with the overrides of sweep cases set together."""
+    overrides = {key.lstrip("+"): value for case in cases for key, value in case.items()}
+    cfg = compose_scenario(SCENARIO, [f"{key}={value}" for key, value in overrides.items()
+                                      if "." not in key])
+    for key, value in overrides.items():
+        if "." in key:
+            OmegaConf.update(cfg, key, value, force_add=True)
+    return cfg.source
+
+
+SOURCE = source_config()
+EPOCH = pd.Timestamp(SOURCE.roster.days[0])
+STAGING = SOURCE.due_dates.staging_minutes * 60.0
+SHIFT_START_H, SHIFT_END_H = (clock(t) / 3600 for t in SOURCE.roster.shift)
+BREAKS_H = sum(clock(b) - clock(a) for a, b in SOURCE.roster.breaks) / 3600
+
+
+def at(when) -> float:
+    """Seconds from the epoch, midnight of the first study day."""
+    return (pd.Timestamp(when) - EPOCH).total_seconds()
+
+
+def request(case: dict) -> float:
+    """The request time of a case's last disruption (for S2+S4, that of S2)."""
+    return max(at(rule.at) for rule in source_config(case).disruptions.values())
+
+
+def present(roster, time: float) -> int:
+    """The pickers a roster puts on the day of ``time``."""
+    day = (EPOCH + pd.Timedelta(seconds=time)).strftime("%Y-%m-%d")
+    return int(dict(zip(roster.days, roster.pickers))[day])
+
+
+# Validation, Section 1: held-out execution time
 #
 # Metric, the same on both sides: the time from an order's first pick confirmation to its
 # last. WMS: last ENDE_ZEIT minus first ENDE_ZEIT of the order's lines (BEGINN_ZEIT repeats
@@ -281,16 +325,16 @@ def holdout_report(export: pd.DataFrame) -> None:
     plot_heldout_days(cohort, draws["heldout"])
 
 
-# --- Validation, Section 2: system-level throughput ---------------------------------------
+# Validation, Section 2: system-level throughput
 #
 # Per study day only that day's orders, from an empty warehouse at 05:30, EDD pull (a
 # stated simulation policy, not the retailer's historical scheduling), the fit on all six
 # days, staffing L (primary) and P (sensitivity). Reference: the WMS completion of each
 # order, its last ENDE_ZEIT.
 
-STAFFING = {"L": [21, 17, 16, 19, 15, 7], "P": [25, 17, 19, 20, 18, 7]}
-GRID_H = np.arange(5.5, 20.01, 0.25)
-SHIFT_END_H = 14.5
+STAFFING = {"L": list(SOURCE.roster.pickers),
+            "P": list(source_config(sweep("throughput")["staffing"]["P"]).roster.pickers)}
+GRID_H = np.arange(SHIFT_START_H, 20.01, 0.25)
 
 
 def wms_completion() -> dict[str, pd.Series]:
@@ -341,7 +385,8 @@ def throughput_report(export: pd.DataFrame) -> None:
             for col, key in (("done_10", "10"), ("done_12", "12"), ("t50_minus_wms_min", "t50"),
                              ("unfinished_1430", "open")):
                 row[f"{staffing}_{key}"] = g[col].mean()
-                row[f"{staffing}_{key}_min"], row[f"{staffing}_{key}_max"] = g[col].min(), g[col].max()
+                row[f"{staffing}_{key}_min"] = g[col].min()
+                row[f"{staffing}_{key}_max"] = g[col].max()
         table.append(row)
     table = pd.DataFrame(table)
     _write(table, "throughput", index=False)
@@ -361,7 +406,8 @@ def plot_throughput(curves: pd.DataFrame, record: dict[str, pd.Series]) -> None:
             g = curves[(curves.day == day) & (curves.staffing == staffing)]
             band = g.groupby("hour")["done"].agg(["mean", "min", "max"])
             if alpha:
-                ax.fill_between(band.index, band["min"], band["max"], color=color, alpha=alpha, lw=0)
+                ax.fill_between(band.index, band["min"], band["max"], color=color,
+                                alpha=alpha, lw=0)
             ax.plot(band.index, band["mean"], color=color, lw=lw, label=label)
         w = curves[(curves.day == day) & (curves.staffing == "WMS")]
         ax.plot(w.hour, w.done, color="black", lw=1.4, ls="--",
@@ -369,11 +415,11 @@ def plot_throughput(curves: pd.DataFrame, record: dict[str, pd.Series]) -> None:
         ax.axvline(SHIFT_END_H, color="grey", lw=0.6, ls=":")
         ax.set_title(f"{DAY_LABEL[day]} ({len(record[day])} orders)", fontsize=7.5)
         ax.grid(color=GRID, lw=0.5)
-        ax.set_xlim(5.5, 15.5)
+        ax.set_xlim(SHIFT_START_H, SHIFT_END_H + 1)
         ax.set_ylim(0, 1.02)
         ax.set_xticks([6, 8, 10, 12, 14])
     for ax in axes[1]:
-        ax.set_xlabel("Hour of day (dotted: 14:30)")
+        ax.set_xlabel(f"Hour of day (dotted: {SOURCE.roster.shift[1]})")
     for ax in axes[:, 0]:
         ax.set_ylabel("Share of the day's\norders completed")
     handles, labels = axes[0, 0].get_legend_handles_labels()
@@ -384,15 +430,16 @@ def plot_throughput(curves: pd.DataFrame, record: dict[str, pd.Series]) -> None:
 
 
 def utilisation(export: pd.DataFrame, throughput: pd.DataFrame) -> None:
-    """Table 3: busy share of the 05:30-14:30 shift per day, from confirmations and the runs.
+    """Table 3: busy share of the shift per day, from confirmations and the runs.
 
     WMS, for the zone logins of the day (the L population), all their records with a
     confirmation in the shift: busy is the sum of intervals between consecutive
     confirmations of a login shorter than BREAK_MIN_S; span is first to last confirmation.
     CASIM: the sum of tour durations (setup, travel, picks, return) per picker. Both over
-    pickers x 9 h; CASIM also over pickers x 8 h (the submitted definition: available time
-    net of the two 30-minute breaks)."""
-    start, end = 5.5 * 3600, SHIFT_END_H * 3600
+    pickers x shift length; CASIM also over pickers x shift net of the breaks (the
+    submitted definition of available time)."""
+    start, end = SHIFT_START_H * 3600, SHIFT_END_H * 3600
+    shift_h, net_h = SHIFT_END_H - SHIFT_START_H, SHIFT_END_H - SHIFT_START_H - BREAKS_H
     lines = pd.read_csv(CANONICAL / "lines.csv", usecols=["order_id", "picker"], dtype=str)
     orders = pd.read_csv(CANONICAL / "orders.csv", dtype={"release": str, "order_id": str})
     rows = []
@@ -408,8 +455,8 @@ def utilisation(export: pd.DataFrame, throughput: pd.DataFrame) -> None:
             busy += gaps[gaps < BREAK_MIN_S].sum()
             span += s[-1] - s[0]
         n = len(logins)
-        row = {"day": day, "logins": n, "wms_busy_9h": busy / (n * 9 * 3600),
-               "wms_span_9h": span / (n * 9 * 3600)}
+        row = {"day": day, "logins": n, "wms_busy_shift": busy / (n * shift_h * 3600),
+               "wms_span_shift": span / (n * shift_h * 3600)}
         for staffing, pickers in STAFFING.items():
             mine = throughput[(throughput["staffing"] == staffing) & (throughput["days"] == day)]
             shares = np.array([
@@ -417,20 +464,20 @@ def utilisation(export: pd.DataFrame, throughput: pd.DataFrame) -> None:
                     pd.read_csv(path / "facts" / "tours.csv"))
                 for path in mine.sort_values("seed")["path"]])
             row.update({f"{staffing}_pickers": pickers[k],
-                        f"{staffing}_busy_9h": shares.mean() / 9,
-                        f"{staffing}_busy_9h_min": shares.min() / 9,
-                        f"{staffing}_busy_9h_max": shares.max() / 9,
-                        f"{staffing}_util_8h": shares.mean() / 8})
+                        f"{staffing}_busy_shift": shares.mean() / shift_h,
+                        f"{staffing}_busy_shift_min": shares.min() / shift_h,
+                        f"{staffing}_busy_shift_max": shares.max() / shift_h,
+                        f"{staffing}_util_net": shares.mean() / net_h})
         rows.append(row)
     table = pd.DataFrame(rows)
     total = {"day": "week", "logins": table["logins"].sum()}
     w = table["logins"] / table["logins"].sum()
-    for c in ("wms_busy_9h", "wms_span_9h"):
+    for c in ("wms_busy_shift", "wms_span_shift"):
         total[c] = (table[c] * w).sum()
     for staffing in STAFFING:
         k = table[f"{staffing}_pickers"]
         total[f"{staffing}_pickers"] = k.sum()
-        for c in ("busy_9h", "util_8h"):
+        for c in ("busy_shift", "util_net"):
             total[f"{staffing}_{c}"] = (table[f"{staffing}_{c}"] * k).sum() / k.sum()
     table = pd.concat([table, pd.DataFrame([total])], ignore_index=True)
     _write(table, "utilisation", index=False)
@@ -439,22 +486,32 @@ def utilisation(export: pd.DataFrame, throughput: pd.DataFrame) -> None:
 
 def dispatch_plan_audit() -> None:
     """The synthetic dispatch plan against the WMS (docs/ijpe/departure_fallback.md): the
-    store's slot minus 30 minutes of staging, against each order's recorded completion."""
-    hours = (10, 12, 14, 16)
+    store's slot minus the staging time, against each order's recorded completion, for the
+    profiles loose and central."""
+    hours = list(SOURCE.due_dates.hours)
     rows = []
-    for day in STUDY_DAYS:
-        lines, _ = day_lines(day)
-        orders = lines.groupby("order").agg(customer=("customer", "first"),
-                                            completion=("end", "max"))
-        hour = orders["customer"].map(lambda store: hours[store_slot(store, len(hours))])
-        due = pd.Timestamp(day) + pd.to_timedelta(hour, unit="h") - pd.Timedelta(minutes=30)
-        late_min = (orders["completion"] - due).dt.total_seconds().div(60).clip(lower=0)
-        rows.append({"day": day, "stores": int(orders["customer"].nunique()),
-                     "orders": len(orders), "late_orders": int((late_min > 0).sum()),
-                     "late_rate": float((late_min > 0).mean()),
-                     "mean_tardiness_min": float(late_min.mean()),
-                     "max_tardiness_min": float(late_min.max())})
+    for profile in ("loose", "central"):
+        shares = SOURCE.due_dates.profiles[profile]
+        for day in STUDY_DAYS:
+            lines, _ = day_lines(day)
+            orders = lines.groupby("order").agg(customer=("customer", "first"),
+                                                completion=("end", "max"))
+            hour = orders["customer"].map(
+                lambda store: hours[store_slot(store, len(hours), shares)])
+            due = (pd.Timestamp(day) + pd.to_timedelta(hour, unit="h")
+                   - pd.Timedelta(seconds=STAGING))
+            late_min = (orders["completion"] - due).dt.total_seconds().div(60).clip(lower=0)
+            rows.append({"profile": profile, "day": day,
+                         "stores": int(orders["customer"].nunique()),
+                         "orders": len(orders), "late_orders": int((late_min > 0).sum()),
+                         "late_rate": float((late_min > 0).mean()),
+                         "mean_tardiness_min": float(late_min.mean()),
+                         "max_tardiness_min": float(late_min.max())})
     table = pd.DataFrame(rows)
+    week = table.groupby("profile", sort=False)[["orders", "late_orders"]].sum()
+    table = pd.concat([table, week.reset_index().assign(
+        day="week", late_rate=week["late_orders"].to_numpy() / week["orders"].to_numpy())],
+        ignore_index=True)
     _write(table, "dispatch_plan", index=False)
     print(table.to_string(index=False, float_format=lambda x: f"{x:.3f}"))
 
@@ -468,7 +525,7 @@ def validation() -> None:
     dispatch_plan_audit()
 
 
-# --- Part II: disruptions under five policies ---------------------------------------------
+# Part II: disruptions under five policies
 #
 # Delta J = J(policy, scenario) - J(policy, undisturbed), paired by policy, setting and
 # seed. Inside the validity envelope (P1.7) are orders whose deadline lies at or before
@@ -477,13 +534,11 @@ def validation() -> None:
 POLICIES = {"edd": "EDD", "submitted": "SUB", "append_only": "APP", "no_reaction": "NOR",
             "rolling": "ROL"}
 NOON = 12 * 3600.0
-# Request time of each disruption (seconds from 11 April; the variants' "at").
-EVENTS = {"S1": 2 * DAY + 7.5 * 3600, "S2": 5 * DAY + 9.5 * 3600, "S3": 4 * DAY + 8.5 * 3600,
-          "S4": 4 * DAY + 6.5 * 3600, "S24": 5 * DAY + 9.5 * 3600}
-ROSTER = [21, 17, 16, 19, 15, 7]   # staffing L, the default
 SETTINGS = {"main": "Main", "line_minus10": "Line time -10 %", "line_plus10": "Line time +10 %",
             "speed_minus10": "Walk speed -10 %", "speed_plus10": "Walk speed +10 %",
-            "staff_minus2": "Two pickers fewer", "no_staging": "No staging"}
+            "staff_minus2": "Two pickers fewer", "no_staging": "No staging",
+            "central": "Deadlines: central profile",
+            "bucket": "Deadlines: hourly bucket (submitted)"}
 NAMES = {"S1": "S1", "S2": "S2", "S3": "S3", "S4": "S4", "S24": "S2+S4",
          "V1": "realistic", "V5": "severe"}
 CELLS = [(s, v) for s in ("S1", "S2", "S3", "S4", "S24") for v in ("V1", "V5")]
@@ -526,14 +581,14 @@ def orders_of(out: Path) -> pd.DataFrame:
     return orders
 
 
-def paired(row, base: Path) -> dict:
-    """A disrupted run against the undisturbed run of its policy, setting and seed."""
+def paired(row, base: Path, event: float, pickers: int) -> dict:
+    """A disrupted run against the undisturbed run of its policy, setting and seed;
+    ``event`` is the request time, ``pickers`` the pickers rostered on its day."""
     s, b = orders_of(row.path), orders_of(base)
     affected, unaff = s[s["affected"]], s[~s["affected"]]
     ub = b.loc[unaff.index]
     in_s = s[s["inside"]]
     tard_b = b["tard_min"].reindex(in_s.index).fillna(0.0)   # injected orders: 0
-    event = EVENTS[row.scenario]
     tours, tours_b = (pd.read_csv(p / "facts" / "tours.csv").query("status == 'done'")
                       for p in (row.path, base))
     start = tours.set_index("order_ids")["start"]
@@ -541,7 +596,6 @@ def paired(row, base: Path) -> dict:
     common = start.index.intersection(start_b.index)
     after = (start_b.loc[common] >= event) | (start.loc[common] >= event)
     moved = (start.loc[common] - start_b.loc[common]).abs() > 60
-    present = ROSTER[[0, 2, 3, 4, 5, 6].index(int(event // DAY))]
     window = (event, event + 2 * 3600)
     busy = (tours["end"].clip(*window) - tours["start"].clip(*window)).clip(lower=0).sum()
     late, late_b = unaff["tard_min"] > 0, ub["tard_min"] > 0
@@ -559,7 +613,7 @@ def paired(row, base: Path) -> dict:
                                   - ub["tard_min"][~inside].sum()),
         "dJ_in": float(in_s["tard_min"].sum() - tard_b.sum()),
         "tours_moved_after_event": int((moved & after).sum()),
-        "idle_share_2h": 1 - busy / (present * 2 * 3600),
+        "idle_share_2h": 1 - busy / (pickers * 2 * 3600),
         **decision_stats(row.path, event),
     }
 
@@ -585,8 +639,14 @@ def part2() -> None:
     key = ["policy", "scenario", "volume", "setting", "seed"]
     base = frame[frame["scenario"] == "base"].set_index(["policy", "setting", "seed"])["path"]
     disrupted = frame[frame["scenario"] != "base"].reset_index(drop=True)
+    events = {name: request(case) for name, case in sweep("part2")["scenario"].items()
+              if name != "base"}
+    settings = sweep("sensitivity")["setting"]
+    rosters = {"main": SOURCE.roster} | {name: source_config(case).roster
+                                         for name, case in settings.items()}
     p = pd.concat([disrupted[key], pd.DataFrame([
-        paired(row, base[(row.policy, row.setting, row.seed)])
+        paired(row, base[(row.policy, row.setting, row.seed)], events[row.scenario],
+               present(rosters[row.setting], events[row.scenario]))
         for row in disrupted.itertuples()])], axis=1)
     _write(p, "part2_paired", index=False)
     absolute = []
@@ -764,7 +824,7 @@ def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
     _save(plt, figure, "final_sensitivity")
 
 
-# --- Part III: departure feasibility --------------------------------------------------------
+# Part III: departure feasibility
 #
 # Per run: the readiness of Scenario 2's affected group (completion of its last order),
 # whether it meets the deadline, and the unaffected orders' lateness, paired with the
@@ -774,10 +834,12 @@ def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
 # deadline, the affected orders) over the pickers present; expected order durations are
 # the mean realized tour duration of the order over the reference runs.
 
-THU = 5 * DAY
-REQUEST = THU + 9.5 * 3600
-ENVELOPE = THU + 12 * 3600
-REFERENCE = "14:00"
+DEPARTURE = sweep("departure")
+REQUEST = request(DEPARTURE["volume"]["realistic"])
+THU = np.floor(REQUEST / DAY) * DAY
+ENVELOPE = THU + NOON
+SLOT_DUE = THU + NOON - STAGING    # the regular 12:00 slot
+REFERENCE = max(DEPARTURE["source.disruptions.scenario2.departure"])[-5:]
 
 
 def departure_runs() -> pd.DataFrame:
@@ -840,22 +902,22 @@ def capacity_check(frame: pd.DataFrame, volume: str) -> pd.DataFrame:
         affected = open_[open_["affected"]]
         for departure in sorted(set(frame["departure"]) - {REFERENCE}):
             h, m = map(int, departure.split(":"))
-            deadline = THU + h * 3600 + m * 60 - 1800
+            deadline = THU + h * 3600 + m * 60 - STAGING
             # EDD does all unstarted work due before the new deadline first; work due at
             # the same deadline (the 12:00 slot for the 12:00 departure) ties with it.
             ahead = open_[~open_["affected"] & (open_["due_date"] <= deadline)]
             work = remainder + ahead["exp"].sum() + affected["exp"].sum()
-            # Spillover: is the regular 12:00 slot (due 11:30) still covered if the
-            # affected orders go first?
-            slot = open_[~open_["affected"] & (open_["due_date"] <= THU + 11.5 * 3600)]
+            # Spillover: is the regular 12:00 slot still covered if the affected orders
+            # go first?
+            slot = open_[~open_["affected"] & (open_["due_date"] <= SLOT_DUE)]
             spill = remainder + slot["exp"].sum() + (
-                affected["exp"].sum() if deadline < THU + 11.5 * 3600 else 0.0)
+                affected["exp"].sum() if deadline < SLOT_DUE else 0.0)
             rows.append({"volume": volume, "seed": run.seed, "departure": departure,
                          "pickers": pickers, "work_h": work / 3600,
                          "capacity_h": pickers * (deadline - REQUEST) / 3600,
                          "est_ready_h": (REQUEST + work / pickers - THU) / 3600,
                          "feasible": bool(work <= pickers * (deadline - REQUEST)),
-                         "slot_covered": bool(spill <= pickers * (THU + 11.5 * 3600 - REQUEST))})
+                         "slot_covered": bool(spill <= pickers * (SLOT_DUE - REQUEST))})
     return pd.DataFrame(rows)
 
 
@@ -877,7 +939,7 @@ def departure() -> None:
     pd.set_option("display.width", 200)
     frame = departure_runs()
     check_shared_history(frame)
-    print("shared history before 09:30: identical for every seed")
+    print("shared history before the request: identical for every seed")
     frame = pd.concat([frame, pd.DataFrame([readiness(r) for r in frame.itertuples()])], axis=1)
     ref = frame[frame["departure"] == REFERENCE].set_index(["volume", "seed"])
     check = pd.concat([capacity_check(frame, volume) for volume in ("V1", "V5")])
@@ -958,7 +1020,7 @@ def departure_figure(table: pd.DataFrame, frame: pd.DataFrame, check: pd.DataFra
     right.text(est + 0.02, 88, "capacity\nestimate", color=GREY, fontsize=8)
     for dep in candidates[:3:2]:
         h, mm = map(int, dep.split(":"))
-        deadline = h + mm / 60 - 0.5
+        deadline = h + mm / 60 - STAGING / 3600
         right.axvline(deadline, color=MUTED, lw=0.8, ls="--")
         right.text(deadline + 0.02, 8, f"deadline for\n{dep}", fontsize=7.5, color=MUTED)
     right.set_xlim(9.85, 11.35)

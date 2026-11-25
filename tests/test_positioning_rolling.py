@@ -93,7 +93,7 @@ def test_due_window_keeps_overdue_and_opens_without_arrival(tmp_path):
     assert len(adapter.transform_state(sim.state, "rolling", "OBRSP").dynamic_warehouse_info.plan.order_buffer) == 1
     sim.state.current_time = 6000
     assert len(adapter.transform_state(sim.state, "rolling", "OBRSP").dynamic_warehouse_info.plan.order_buffer) == 1
-    # The window still applies once the stream is closed (Task 4.15).
+    # The window still applies once the stream is closed.
     order.due_date = 100000
     sim.state.done_flag = True
     assert adapter.transform_state(sim.state, "rolling", "OBRSP").dynamic_warehouse_info.plan.order_buffer == ()
@@ -196,7 +196,7 @@ def test_fixed_tour_availability_changes_with_actual_completion(tmp_path):
 
 
 def test_admission_reaches_a_started_tours_picker_through_its_view(tmp_path):
-    # Task 4.15: resources: [] exposes no resource; the started tour's view
+    # resources: [] exposes no resource; the started tour's view
     # carries its picker, and admission routes with it.
     sim, engine = _walk_sim(tmp_path)
     sim.reset(hooks=[lambda sim, _: sim.add_event(PickerArrival(0, 0))])

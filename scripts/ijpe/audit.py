@@ -1,4 +1,4 @@
-"""Phase R0 of docs/ijpe/plan.md: what the WMS export contains.
+"""The data audit of docs/ijpe/data_audit.md: what the WMS export contains.
 
 Every function takes the line table of ``export.lines()`` and returns
 aggregate tables. ``main`` writes them as CSV to ``scenarios/ijpe/outputs/
@@ -21,8 +21,8 @@ OUTPUTS = SCENARIO_OUTPUTS / "audit"
 SIZE_BINS = [0, 20, 40, 60, 80, np.inf]
 SIZE_LABELS = ["1-20", "21-40", "41-60", "61-80", ">80"]
 GAP_THRESHOLDS_MIN = [1, 2, 5, 10, 15, 20, 30]
-# Configured in the submitted simulation (scenario_ijpe/config/simulation).
-BREAKS = [("08:00", "08:30"), ("11:00", "11:30")]
+# The breaks of the submitted model, compared with the recorded long gaps.
+SUBMITTED_BREAKS = [("08:00", "08:30"), ("11:00", "11:30")]
 TU_PER_ORDER_WORKBOOK = 2.6  # "TE pro h": =D*2.6, D = distinct orders
 TU_PER_ORDER_SIMULATION = 1.6  # palett_te_factor of the submitted hooks
 QUANTILES = [0.05, 0.25, 0.5, 0.75, 0.95]
@@ -48,7 +48,7 @@ def with_pick_date(lines: pd.DataFrame) -> pd.DataFrame:
     return frame
 
 
-# ---------------------------------------------------------------- R0.1
+# R0.1 Inventory
 
 def inventory_columns(lines: pd.DataFrame) -> pd.DataFrame:
     raw = export.raw(export.LINES_SHEET, CACHE)
@@ -158,7 +158,7 @@ def paper_filter(lines: pd.DataFrame) -> pd.DataFrame:
     ])
 
 
-# ---------------------------------------------------------------- R0.2
+# R0.2 Who picks an order
 
 def order_structure(lines: pd.DataFrame) -> pd.DataFrame:
     """One row per order: size, pickers, zones, aisles, and how pickers share it."""
@@ -332,7 +332,7 @@ def interleaving(lines: pd.DataFrame) -> pd.DataFrame:
 
 
 def zone_affinity(lines: pd.DataFrame) -> pd.DataFrame:
-    """R1.8: does a picker stay in one zone (area) over the day, and how often do they change?
+    """Does a picker stay in one zone (area) over the day, and how often do they change?
 
     A picker-day's orders, in the order of their first line, each with its main
     area; a change is a consecutive pair of orders with different main areas.
@@ -362,7 +362,7 @@ def zone_affinity(lines: pd.DataFrame) -> pd.DataFrame:
     ])
 
 
-# ---------------------------------------------------------------- R0.3
+# R0.3 Picker timelines
 
 def timelines(lines: pd.DataFrame) -> pd.DataFrame:
     """Lines of each picker-day in time order with the gap before each line."""
@@ -411,7 +411,7 @@ def gap_thresholds(timeline: pd.DataFrame) -> pd.DataFrame:
 
 
 def break_gaps(timeline: pd.DataFrame, minimum_min: int = 15) -> pd.DataFrame:
-    """Long gaps by the half hour in which they start, and their fit to the configured breaks."""
+    """Long gaps by the half hour in which they start, and their fit to the submitted breaks."""
     long = timeline[timeline["gap"] > pd.Timedelta(minutes=minimum_min)].copy()
     long["gap_start"] = long["start"] - long["gap"]
     clock = long["gap_start"] - long["pick_date"]
@@ -421,12 +421,12 @@ def break_gaps(timeline: pd.DataFrame, minimum_min: int = 15) -> pd.DataFrame:
                                          median_min=("gap", lambda g: _minutes(g).median()))
     picker_days = timeline.groupby(["picker", "pick_date"]).ngroups
     rows = []
-    for start, end in BREAKS:
+    for start, end in SUBMITTED_BREAKS:
         lo, hi = pd.to_timedelta(start + ":00"), pd.to_timedelta(end + ":00")
         gap_lo = long["gap_start"] - long["pick_date"]
         gap_hi = long["start"] - long["pick_date"]
         hits = long[(gap_lo < hi) & (gap_hi > lo)]
-        rows.append({"half_hour": f"configured break {start}-{end}",
+        rows.append({"half_hour": f"submitted break {start}-{end}",
                      "gaps": f"{hits.groupby(['picker', 'pick_date']).ngroups} of {picker_days} "
                              "picker-days have a long gap overlapping it",
                      "median_min": _minutes(hits["gap"]).median()})
@@ -503,7 +503,7 @@ def presence_by_day(days: pd.DataFrame) -> pd.DataFrame:
     return table
 
 
-# ---------------------------------------------------------------- R0.4
+# R0.4 Timestamps
 
 def timestamps(lines: pd.DataFrame) -> pd.DataFrame:
     frame = with_pick_date(lines)
@@ -581,7 +581,7 @@ def timestamps(lines: pd.DataFrame) -> pd.DataFrame:
     ])
 
 
-# ---------------------------------------------------------------- R0.5
+# R0.5 Stores, trucks and transport units
 
 def stores_and_units(lines: pd.DataFrame) -> pd.DataFrame:
     frame = with_pick_date(lines)
@@ -663,8 +663,6 @@ def completion_by_customer_hour(lines: pd.DataFrame) -> pd.DataFrame:
     table.index.name = "completion hour"
     return table
 
-
-# ----------------------------------------------------------------
 
 def run() -> dict[str, pd.DataFrame]:
     lines = export.lines(CACHE)

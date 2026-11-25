@@ -1,7 +1,7 @@
 """Solve a static instance by calling the pipeline's ware_ops_algos algorithms directly.
 
 The algorithms are built with the arguments casim's CoSy components use
-(`casim.pipelines.subproblems`), so that comparison 1 of Task B.4 differs only
+(`casim.pipelines.subproblems`), so that the first comparison of the L1 benchmark differs only
 where CASIM's decision and simulation path differs.
 """
 

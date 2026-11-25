@@ -11,7 +11,7 @@ SUBPROBLEMS = "casim.pipelines.subproblems"
 
 @dataclass(frozen=True)
 class Pipeline:
-    """One pipeline of Task B.4, named by its label in CASOP's v0.1.0 results."""
+    """One pipeline of the L1 benchmark, named by its label in CASOP's v0.1.0 results."""
 
     label: str
     item_assignment: str

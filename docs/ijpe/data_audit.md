@@ -1,4 +1,4 @@
-# Data audit of the IJPE case (Phase R0)
+# Data audit of the IJPE case
 
 Phase R0 of `docs/ijpe/plan.md`: what the WMS export contains, before
 any of it is modelled. This document holds aggregates only. The tables are
@@ -331,7 +331,7 @@ Gaps longer than 15 min by the half hour in which they start:
 | 2 | 18 | 21 | 30 | 21 | 19 | 24 | 13 | 20 | 19 | 15 | 26 | 6 | 22 | 8 | 7 | 4 | 1 |
 
 Medians per half hour lie between 16 and 50 min. 47 of 106 picker-days have a long gap
-overlapping the configured break 8:00–8:30 and 39 overlapping 11:00–11:30.
+overlapping the submitted model's break 8:00–8:30 and 39 overlapping 11:00–11:30.
 Long gaps are spread over the day; whether they are staggered breaks, waiting
 for work or other tasks is not recorded in the export.
 
@@ -479,7 +479,7 @@ one existing store's order, marked in the pivot "Beispiel-Auftrag duplizieren"
 | Scenario 2 | Thu (day 4), 10:30, due ≥ 13:00 to 11:00, 120 TU | S2 (100 TU) | TU 120 versus 100; the list is 38 orders of 37 stores; Thursday has 82 model orders due ≥ 13:00 and the event stops at 75 at most; the paper's 50 affected orders are for R2.2 to explain |
 | Scenario 3 | Tue (day 2), 8:30, due 10:00, ⌈6 / 1.6⌉ = 4 generated orders of a new store | S3 (Wed) | day; generated orders versus the duplicate of one existing order |
 | Scenario 4 | Wed (day 3), 6:30, Thursday orders due exactly 10:00 moved to Wednesday 10:00, 200 TU | S5 | due times are the end of the completion hour, so the hook selects the orders completed 9:00–10:00: exactly 20 model orders on Thursday (the list: 76 orders completed after 10:00) |
-| — | not used | S4 | |
+| none | not used | S4 | |
 
 The ratios reviewer 2 questions, 120 TU to 72 orders and 200 TU to 20 orders,
 are therefore produced by the hooks' selection rules together with the hourly

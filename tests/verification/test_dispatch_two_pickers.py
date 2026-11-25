@@ -1,4 +1,4 @@
-"""Dispatch, presence and planned times with two pickers (Task 4.14).
+"""Dispatch, presence and planned times with two pickers.
 
 Each test runs a two-picker state through its events without decisions: the
 commands of a decision are applied with ``apply`` at a chosen time. Pickers

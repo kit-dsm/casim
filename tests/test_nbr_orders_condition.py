@@ -1,4 +1,4 @@
-"""NbrOrdersCondition counts the work open to the decision (F67, Task 4.15).
+"""NbrOrdersCondition counts the work open to the decision.
 
 Open work is the order buffer and the orders of planned tours the decision
 may rebuild. A waiting batch that sits in a planned tour while the buffer is

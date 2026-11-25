@@ -1,4 +1,4 @@
-"""CoSy synthesizes only the valid routing families (Task 4.13).
+"""CoSy synthesizes only the valid routing families.
 
 A repository with FiFo, AdmittedTourBatch, SShape and ReroutableSShape could, with one
 untyped batch stage, pair FiFo with rerouting and admission with depot routing. Depot routing

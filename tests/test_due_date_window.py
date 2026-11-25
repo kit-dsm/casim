@@ -1,4 +1,4 @@
-"""A due-date window needs due dates and applies after the stream's end (Task 4.15)."""
+"""A due-date window needs due dates and applies after the stream's end."""
 
 from pathlib import Path
 

@@ -28,12 +28,12 @@ reproducible, but the hash is only a neutral allocation in the absence of
 routes or delivery windows. The four slots should be called dispatch groups,
 not observed trucks.
 
-`python -m scripts.ijpe.departure_fallback` audits the rule on the same
-located, single-picker cohort used by the IJPE replay. The table is a
-descriptive WMS check, not a simulator result or an independent validation of
-the dispatch assumptions. Tardiness is the positive difference between the
-last recorded line end and the fixed picking deadline. The script prints only
-day aggregates.
+`python -m scripts.ijpe.report validation` audits the rule on the located
+orders of each day (table `dispatch_plan`, both profiles of the next section).
+The table is a descriptive WMS check, not a simulator result or an independent
+validation of the dispatch assumptions. Tardiness is the positive difference
+between the last recorded line end and the fixed picking deadline. The report
+writes only day aggregates.
 
 | Day, April 2026 | Orders | Late orders | Late share | Mean tardiness per order, min |
 |---|---:|---:|---:|---:|
@@ -50,15 +50,18 @@ figures claims that the warehouse missed real departures; actual departures
 were not supplied.
 
 `scenarios/ijpe` puts these deadlines on the orders through `source.due_dates`, where
-`profile: bucket` is the submitted hourly rule for comparison. Keep the schedule and store assignment identical in all policy and
-disruption runs so that changes in service have a common reference.
+`profile: bucket` is the submitted hourly rule for comparison. The schedule and store
+assignment are identical in all policy and disruption runs, so that changes in service
+have a common reference.
 
 ## Is there a stable store schedule in the data?
 
 If each store had the same departure every day, its slot could be taken from
 the other days (leave one day out) instead of from a hash. The recorded week
 does not support this. Store-day completion is the last line end of a store's
-orders on that day; aggregates over 1,414 orders and six days:
+orders on that day; aggregates over 1,414 orders and six days, from a diagnostic
+whose code was removed (it is in the git history; no current script reproduces
+these figures):
 
 - The rank correlation of the stores' completion order between two days is
   0.13 to 0.57, mostly 0.2 to 0.5. The store explains about 30 % of the
@@ -95,37 +98,26 @@ the 30 minutes of staging.
 The central profile matches the recorded completions only in aggregate; a
 store's slot still does not depend on when its orders were picked. A third
 profile from the capacity workbook's warehouse-level departures (0.45, 0.42,
-0.10, 0.03) was tried and dropped: it leaves a third of the orders late even on
-the light days of the simulated week, which contradicts a warehouse that
-mostly meets its trucks.
+0.10, 0.03) was dropped: in a run with an earlier roster (not repeated with
+the current one) it left a third of the orders late even on the light days,
+which contradicts a warehouse that mostly meets its trucks.
 
 **Fit to the record, not lateness.** Applied to the WMS completion times, the
 loose deadlines leave 26.2 % of the orders after their deadline and the
-central ones 37.1 %. The warehouse worked to its real departures, which are
-not known, and a store's synthetic slot is unrelated to them, so these shares
-measure how a plan that is independent of the record fits the record. They
+central ones 37.1 % (table `dispatch_plan`, week rows). The warehouse worked
+to its real departures, which are not known, and a store's synthetic slot is
+unrelated to them, so these shares measure how a plan that is independent of
+the record fits the record. They
 are not the warehouse's lateness and not a benchmark for the simulation.
 
-**Simulated baseline** (week, EDD, seed 0, the roster without separate
-breaks; late includes orders still open at the end of the stream):
-
-| Profile | Sat | Mon | Tue | Wed | Thu | Fri | Week |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| loose | 0 % | 0 % | 0 % | 0 % | 0 % | 0 % | 0.0 % |
-| central | 0 % | 0 % | 0 % | 1 % | 1 % | 0 % | 0.5 % |
-| bucket (submitted rule) | 17 % | 1 % | 1 % | 6 % | 7 % | 0 % | 5.9 % |
-
-Like the recorded warehouse, the simulated one finishes every day's orders on
-the day and meets the synthetic deadlines. Its lines done by 10:00, 12:00 and
-14:00 (Monday to Thursday) are 1.06, 0.99 and 1.06 times the recorded ones. An
-earlier roster subtracted fixed breaks from picker-hours that already
-contained them; it fell behind (0.91 by 12:00), carried 18 orders into
-Thursday and 38 into Friday, and made Friday 96 % late. The submitted hourly
-bucket leaves each order 0 to 60 minutes after its recorded completion, so
-every order the simulation finishes later than the record is late; Saturday's
-17 % follows from 12 pickers for a day the record worked with 21 logins and
-finished by 12:23. In the revised model the bucket is a reference for the
-policy ranking, not a level.
+**Simulated levels.** Sweep `sensitivity` runs the undisturbed week and
+Scenario 2 under the profiles central and bucket (settings `central` and
+`bucket`), sweep `part2` under loose; `python -m scripts.ijpe.report part2`
+reports each profile's baseline lateness (table `part2_sensitivity`, columns
+`*_base_late_in` and `*_base_tard_in`) next to its paired effects. The submitted
+hourly bucket leaves each order 0 to 60 minutes after its recorded completion,
+so every order the simulation finishes later than the record is late; the
+bucket is a reference for the policy ranking, not a level.
 
 **How results are reported.** Lateness levels say nothing about the real
 warehouse. The experiments report paired differences against the baseline of

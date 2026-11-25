@@ -1,8 +1,10 @@
 # Sensitivity of Part II (docs/ijpe/plan.md, P4.5; report: python -m
 # scripts.ijpe.report part2): walk speed and realized line time at -10 % and
-# +10 %, two pickers fewer per day, deadlines at the departure itself; the
-# undisturbed week and Scenario 2 at both volumes, EDD pull and re-plan
-# unstarted. The main setting is part of sweep part2.
+# +10 %, two pickers fewer per day, deadlines at the departure itself, and the
+# due-date profiles central and bucket (the submitted hourly rule, plan P3.2;
+# docs/ijpe/departure_fallback.md); the undisturbed week and Scenario 2 at both
+# volumes, EDD pull and re-plan unstarted. The main setting (profile loose) is
+# part of sweep part2.
 setting:
   speed_minus10: {source.pickers.speed: 2075.4}
   speed_plus10: {source.pickers.speed: 2536.6}
@@ -10,6 +12,8 @@ setting:
   line_plus10: {source.times.line_scale: 1.1}
   staff_minus2: {source.roster.pickers: [19, 15, 14, 17, 13, 5]}
   no_staging: {source.due_dates.staging_minutes: 0}
+  central: {source.due_dates.profile: central}
+  bucket: {source.due_dates.profile: bucket}
 scenario:
   base: {}
   S2: {variants: scenario2}

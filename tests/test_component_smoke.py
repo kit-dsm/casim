@@ -1,4 +1,4 @@
-"""Smoke tests for the CoSy components no scenario or benchmark runs (Task 4.16).
+"""Smoke tests for the CoSy components no scenario or benchmark runs.
 
 Each component is swapped into the pipeline of ``scenarios/casop_static`` on one
 small static instance (or of ``scenarios/henn_waiting`` where a card needs one

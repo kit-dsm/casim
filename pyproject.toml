@@ -40,7 +40,7 @@ casim = "casim.cli:main"
 
 [tool.uv]
 # ware_ops_pipes (CASOP) pins its own ware_ops_algos, cosy-luigi and luigi; casim keeps
-# its own, and uses only ware_ops_pipes' instance loaders (Task B.4).
+# its own, and uses only ware_ops_pipes' instance loaders (the L1 benchmark).
 override-dependencies = ["ware-ops-algos", "cosy-luigi", "luigi"]
 
 [tool.uv.sources]
