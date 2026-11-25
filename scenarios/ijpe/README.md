@@ -47,16 +47,18 @@ open at the end of a shift is picked in the next. `source.py` adds, from `source
 
 The disruptions of plan P2.1 (`docs/ijpe/scenarios.md`): whole stores of the original
 departure's slot, largest first, at the realistic volume (the TE the partner's mail names
-times 0.20, an assumed share of the area) or, `*_severe`, the mail's full TE all in the
-area (worst case). Every deadline is the departure minus 30 minutes of staging.
+times 0.32, the partner's share of the area) or, `*_full`, the full warehouse volume: the
+mail's TE all in the area (a stress test). An order's TE is 2.6 times its goods volume over
+the mean area order's (1 TE = 0.398 m³). Every deadline is the departure minus 30 minutes of
+staging.
 
 | Variant | Rule |
 |---|---|
-| `scenario1` | Monday 07:30: stores of the 14:00 slot ("13:00"), 24 TE, now leaving at 10:00 |
-| `scenario2` | Thursday 09:30: stores of the 14:00 slot, 20 TE, now leaving at 11:00 |
+| `scenario1` | Monday 07:30: stores of the 14:00 slot ("13:00"), 38.4 TE (9 orders), now leaving at 10:00 |
+| `scenario2` | Thursday 09:30: stores of the 14:00 slot, 32 TE (7 orders), now leaving at 11:00 |
 | `scenario2_short` | the same requested at 10:30, when the goods are due (the submitted timing) |
-| `scenario3` | Wednesday 08:30: one new store order of 1.2 TE from the generator, leaving at 10:00 |
-| `scenario4` | Thursday's stores of the 10:00 slot, 40 TE, picked on Wednesday from 06:30, leaving at 10:00; next-day picking ahead is not in the export |
+| `scenario3` | Wednesday 08:30: one new store order of 1.92 TE from the generator, leaving at 10:00 |
+| `scenario4` | Thursday's stores of the 10:00 slot, 64 TE (17 orders), picked on Wednesday from 06:30, leaving at 10:00; next-day picking ahead is not in the export |
 | `scenario2_and_4` | both (P4.4); the two selections share no order |
 
 ## Decisions

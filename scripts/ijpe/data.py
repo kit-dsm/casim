@@ -30,12 +30,17 @@ Prints counts and aggregates only. Three steps, in this order:
 - ``layout.csv``: the grid layout.
 
 3. The disruption selections of the experiments (plan P2.1, docs/ijpe/scenarios.md).
-   Each scenario advances or adds a volume V times its target: the TE the
-partner's mail names for it times 0.20, an assumed share of the area in the
-warehouse's volume. The experiment (plan P4.2) uses two volumes: V = 1
-(realistic) and V = 5, the mail's full TE all in the area (worst case, as
-submitted). A store's volume on a day is the goods volume of its orders
-(``volume`` of the canonical lines) in TE of 0.445 m³.
+   A store's volume is counted in transport units (TE) by the partner's
+planning convention: the average order is 2.6 TE, so an order's TE is 2.6
+times its goods volume (``volume`` of the canonical lines) over the mean goods
+volume of the area's orders (``te_m3``: 1 TE is that mean over 2.6). Recorded
+and generated orders follow the same rule. Each scenario advances or adds a
+share of the TE the partner's mail names for it (S1 120, S2 100, S3 6, S4 200),
+at two levels:
+
+- ``realistic``: 0.32 of it, the partner's share of the area (aisles 1 to 10)
+  in the warehouse's picks;
+- ``full``: all of it in the area (a stress test).
 
 - S1 (Monday), S2 (Thursday), S4 (Thursday): whole stores of the slot of the
   original departure on the scenario day ("13:00" is the 14:00 slot; S4's
@@ -47,14 +52,14 @@ submitted). A store's volume on a day is the goods volume of its orders
   the selection with it.
 - S3 (Wednesday): one order of a new store from the order generator G3
   (``scripts.ijpe.generator``): a zone order of a Wednesday store-day
-  profile, the first of 2,000 draws within 15 % of the target volume, else
+  profile, the first of 2,000 draws within 15 % of the target TE, else
   the closest.
 
-Selections are named lists in ``lists.csv`` (``S1_v1_fixed``,
-``S1_v5_fixed``, ...) next to the warehouse's lists, S3 orders templates
-(``templates/S3_v1_fixed.csv``, ``templates/S3_v5_fixed.csv``), all in the
-confidential canonical folder. The variants name ``*_v1_fixed``, the
-``*_severe`` variants ``*_v5_fixed``.
+Selections are named lists in ``lists.csv`` (``S1_realistic``, ``S1_full``,
+...) next to the warehouse's lists, S3 orders templates
+(``templates/S3_realistic.csv``, ``templates/S3_full.csv``), all in the
+confidential canonical folder. The variants ``scenario<k>`` name the
+realistic level, ``scenario<k>_full`` the full one.
 
 The fit (``scripts/ijpe/fit.py``) reads the tables next.
 """
@@ -148,9 +153,9 @@ def canonical() -> None:
           f"lists {lists['list'].value_counts().to_dict()}, template {len(template)} lines")
 
 
-AREA_SHARE = 0.20
-TE_M3 = 0.445
-VOLUMES = (1, 5)
+TE_PER_ORDER = 2.6     # the partner's planning convention: TE of the average order
+AREA_SHARE = 0.32      # the partner's share of the area in the warehouse's picks
+LEVELS = {"realistic": AREA_SHARE, "full": 1.0}   # share of the mail's TE in the area
 ACCEPT = 0.15
 STORE_SCENARIOS = {  # day, departure hour of the selected stores' slot, TE of the mail
     "S1": ("2026-04-13", 14, 120),
@@ -168,6 +173,11 @@ def slot_hour(stores: pd.Series) -> pd.Series:
     return stores.map(lambda store: hours[store_slot(store, len(hours))])
 
 
+def te_m3(lines: pd.DataFrame) -> float:
+    """m³ per TE: the mean goods volume of the area's orders over 2.6 TE."""
+    return float(lines.groupby("order_id")["volume"].sum().mean() / TE_PER_ORDER)
+
+
 def fill(te: pd.Series, target: float, order) -> list:
     chosen, total = [], 0.0
     for store in order:
@@ -180,19 +190,21 @@ def fill(te: pd.Series, target: float, order) -> list:
 
 def store_selections(orders: pd.DataFrame, lines: pd.DataFrame):
     volume = lines.groupby("order_id")["volume"].sum()
-    orders = orders.assign(te=orders["order_id"].map(volume) / TE_M3)
+    orders = orders.assign(te=orders["order_id"].map(volume) / te_m3(lines))
     rows, report = [], []
     for name, (day, hour, mail) in STORE_SCENARIOS.items():
         today = orders[orders["day"] == day]
         te = today.groupby("customer")["te"].sum()
         pool = te[slot_hour(te.index.to_series()) == hour].sort_values(ascending=False)
-        for v in VOLUMES:
-            target = v * mail * AREA_SHARE
+        for level, share in LEVELS.items():
+            target = share * mail
             stores = fill(pool, target, pool.index)
             ids = today.loc[today["customer"].isin(stores), "order_id"]
-            rows += [(f"{name}_v{v:g}_fixed", int(i)) for i in ids]
-            report.append({"scenario": name, "V": v, "target TE": target, "pool TE": pool.sum(),
-                           "stores": len(stores), "orders": len(ids),
+            rows += [(f"{name}_{level}", int(i)) for i in ids]
+            report.append({"scenario": name, "level": level, "target TE": target,
+                           "pool TE": pool.sum(), "stores": len(stores), "orders": len(ids),
+                           "lines": int(lines["order_id"].isin(ids).sum()),
+                           "TE": pool[stores].sum(),
                            "deviation": pool[stores].sum() / target - 1})
     return rows, pd.DataFrame(report)
 
@@ -201,9 +213,9 @@ def s3_templates(orders: pd.DataFrame, lines: pd.DataFrame, rng) -> pd.DataFrame
     cal = fit(orders, lines)
     day, mail = S3
     profiles = cal["day_profiles"][day]
-    report = []
-    for v in VOLUMES:
-        target = v * mail * AREA_SHARE * TE_M3
+    report, unit = [], te_m3(lines)
+    for level, share in LEVELS.items():
+        target = share * mail * unit
         best, best_error = None, np.inf
         effect = rng.normal(0.0, np.sqrt(cal["store_share"]))
         for _ in range(2000):
@@ -215,9 +227,10 @@ def s3_templates(orders: pd.DataFrame, lines: pd.DataFrame, rng) -> pd.DataFrame
             if error <= ACCEPT:
                 break
         frame = pd.DataFrame(best, columns=["article", "quantity", "x", "y", "volume"])
-        frame.to_csv(CANONICAL / "templates" / f"S3_v{v:g}_fixed.csv", index=False)
-        report.append({"scenario": "S3", "V": v, "target TE": target / TE_M3, "orders": 1,
-                       "lines": len(frame), "deviation": frame["volume"].sum() / target - 1})
+        frame.to_csv(CANONICAL / "templates" / f"S3_{level}.csv", index=False)
+        report.append({"scenario": "S3", "level": level, "target TE": target / unit,
+                       "orders": 1, "lines": len(frame), "TE": frame["volume"].sum() / unit,
+                       "deviation": frame["volume"].sum() / target - 1})
     return pd.DataFrame(report)
 
 
@@ -225,13 +238,14 @@ def selections() -> None:
     rng = np.random.default_rng(SEED)
     orders, lines = load()
     rows, report = store_selections(orders, lines)
-    for stale in (CANONICAL / "templates").glob("S3_v*.csv"):
+    for stale in (CANONICAL / "templates").glob("S3_*.csv"):
         stale.unlink()
     report = pd.concat([report, s3_templates(orders, lines, rng)], ignore_index=True)
     lists = pd.read_csv(CANONICAL / "lists.csv")
-    lists = lists[~lists["list"].str.contains("_v")]  # keep the warehouse's lists, replace ours
+    lists = lists[~lists["list"].str.contains("_")]  # keep the warehouse's lists, replace ours
     lists = pd.concat([lists, pd.DataFrame(rows, columns=["list", "order_id"])], ignore_index=True)
     lists.to_csv(CANONICAL / "lists.csv", index=False)
+    print(f"1 TE = {te_m3(lines):.3f} m3 of goods")
     print(report.to_string(index=False, float_format=lambda x: f"{x:,.2f}"))
 
 

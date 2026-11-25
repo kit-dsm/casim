@@ -1,13 +1,13 @@
 # @package _global_
 # Scenario 2 (plan P2.1): an early delivery request on Thursday. Whole stores of
-# the 14:00 slot ("13:00") totalling the target (the mail's 100 TE x 0.20) leave at
+# the 14:00 slot ("13:00") totalling the target (the mail's 100 TE x 0.32, the realistic level) leave at
 # 11:00, so their goods are due at 10:30; the request comes at 09:30, one hour
 # before (scenario2_short: at 10:30, the submitted timing).
-# Severe volume: scenario2_severe.
+# Full warehouse volume: scenario2_full.
 source:
   disruptions:
     scenario2:
       type: due_change
-      orders: {list: S2_v1_fixed, day: "2026-04-16"}
+      orders: {list: S2_realistic, day: "2026-04-16"}
       at: "2026-04-16 09:30"
       departure: "2026-04-16 11:00"

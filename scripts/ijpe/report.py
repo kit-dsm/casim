@@ -540,18 +540,19 @@ SETTINGS = {"main": "Main", "line_minus10": "Line time -10 %", "line_plus10": "L
             "central": "Deadlines: central profile",
             "bucket": "Deadlines: hourly bucket (submitted)"}
 NAMES = {"S1": "S1", "S2": "S2", "S3": "S3", "S4": "S4", "S24": "S2+S4",
-         "V1": "realistic", "V5": "severe"}
-CELLS = [(s, v) for s in ("S1", "S2", "S3", "S4", "S24") for v in ("V1", "V5")]
+         "realistic": "realistic volume", "full": "full warehouse volume"}
+CELLS = [(s, v) for s in ("S1", "S2", "S3", "S4", "S24") for v in ("realistic", "full")]
 
 
 def part2_runs() -> pd.DataFrame:
     """The runs of sweeps part2 (setting main) and sensitivity: policy, scenario, volume
-    (V1 realistic, V5 severe), setting, seed and folder."""
+    (realistic or full warehouse volume), setting, seed and folder."""
     frame = pd.concat([runs("part2").assign(setting="main"), runs("sensitivity")])
     frame["policy"] = frame["decisions"].map(POLICIES)
+    full = frame["scenario"].str.endswith("_full")
     frame["volume"] = np.where(frame["scenario"] == "base", "",
-                               np.where(frame["scenario"].str.endswith("_severe"), "V5", "V1"))
-    frame["scenario"] = frame["scenario"].str.removesuffix("_severe")
+                               np.where(full, "full", "realistic"))
+    frame["scenario"] = frame["scenario"].str.removesuffix("_full")
     return frame[["policy", "scenario", "volume", "setting", "seed", "path"]].reset_index(drop=True)
 
 
@@ -714,7 +715,7 @@ def combined() -> pd.DataFrame:
     frame = frame[frame["setting"] == "main"].set_index(["policy", "scenario", "volume", "seed"])
     rows = []
     for policy in ("EDD", "SUB", "APP", "NOR"):
-        for volume in ("V1", "V5"):
+        for volume in ("realistic", "full"):
             for seed in sorted(frame.index.get_level_values("seed").unique()):
                 runs_ = {"base": orders_of(frame.loc[(policy, "base", "", seed), "path"])}
                 runs_ |= {s: orders_of(frame.loc[(policy, s, volume, seed), "path"])
@@ -739,7 +740,7 @@ def combined() -> pd.DataFrame:
 def sensitivity_table(p: pd.DataFrame, a: pd.DataFrame) -> pd.DataFrame:
     """P4.5 on S2 at both volumes: EDD pull and re-plan, each against its own baseline."""
     rows = []
-    for volume in ("V1", "V5"):
+    for volume in ("realistic", "full"):
         for setting in SETTINGS:
             pick = lambda f, s: f[(f["scenario"] == s) & (f["setting"] == setting)
                                   & f["policy"].isin(["EDD", "SUB"])]
@@ -780,7 +781,7 @@ def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
     sensitivity of S2 under EDD pull and re-plan."""
     plt = _plt()
     plt.rcParams.update({"font.size": 9.5, "axes.titlesize": 10, "legend.fontsize": 8.5})
-    m = main_p[main_p["volume"] == "V1"]
+    m = main_p[main_p["volume"] == "realistic"]
     scenarios = ["S1", "S2", "S3", "S4", "S24"]
     policies = (("EDD", BLUE, "o", "EDD pull"), ("ROL", PURPLE, "D", "Rolling, n = 1"),
                 ("SUB", ORANGE, "s", "Re-plan unstarted"), ("NOR", GREY, "v", "No reaction"))
@@ -804,7 +805,7 @@ def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
                 handletextpad=0.3, columnspacing=1.2)
     _save(plt, figure, "final_part2")
 
-    q = p[(p["scenario"] == "S2") & (p["volume"] == "V1") & p["policy"].isin(["EDD", "SUB"])]
+    q = p[(p["scenario"] == "S2") & (p["volume"] == "realistic") & p["policy"].isin(["EDD", "SUB"])]
     figure, axis = plt.subplots(figsize=(6.0, 3.0))
     y = np.arange(len(SETTINGS))[::-1]
     for k, (policy, color, marker, label) in enumerate(
@@ -844,7 +845,6 @@ REFERENCE = max(DEPARTURE["source.disruptions.scenario2.departure"])[-5:]
 
 def departure_runs() -> pd.DataFrame:
     frame = runs("departure")
-    frame["volume"] = frame["volume"].map({"realistic": "V1", "severe": "V5"})
     frame["departure"] = frame["departure"].str[-5:].str.replace("_", ":")
     return frame
 
@@ -942,7 +942,7 @@ def departure() -> None:
     print("shared history before the request: identical for every seed")
     frame = pd.concat([frame, pd.DataFrame([readiness(r) for r in frame.itertuples()])], axis=1)
     ref = frame[frame["departure"] == REFERENCE].set_index(["volume", "seed"])
-    check = pd.concat([capacity_check(frame, volume) for volume in ("V1", "V5")])
+    check = pd.concat([capacity_check(frame, volume) for volume in ("realistic", "full")])
     rows = []
     for (volume, dep), g in frame.groupby(["volume", "departure"]):
         g = g.set_index(["volume", "seed"])
@@ -992,7 +992,7 @@ def departure_figure(table: pd.DataFrame, frame: pd.DataFrame, check: pd.DataFra
     plt = _plt()
     plt.rcParams.update({"font.size": 9.5, "axes.titlesize": 10, "legend.fontsize": 8.5})
     candidates = sorted(set(frame["departure"]) - {REFERENCE})
-    s = table[table["volume"] == "realistic"].set_index("departure").loc[candidates]
+    s = table[table["volume"] == NAMES["realistic"]].set_index("departure").loc[candidates]
     figure, (left, right) = plt.subplots(1, 2, figsize=(7.0, 3.0),
                                          gridspec_kw={"width_ratios": [1.15, 1]})
     x = np.arange(len(candidates))
@@ -1010,11 +1010,11 @@ def departure_figure(table: pd.DataFrame, frame: pd.DataFrame, check: pd.DataFra
     left.set_ylim(0, 110)
     left.grid(axis="y", color=GRID, lw=0.6)
 
-    g = frame[(frame["volume"] == "V1") & (frame["departure"] == candidates[0])]
+    g = frame[(frame["volume"] == "realistic") & (frame["departure"] == candidates[0])]
     ready = np.sort((g["ready_s"] - THU) / 3600)
     right.step(ready, 100 * np.arange(1, len(ready) + 1) / len(ready), where="post",
                color=BLUE, lw=1.8)
-    est = check[(check["volume"] == "V1") & (check["departure"] == candidates[0])][
+    est = check[(check["volume"] == "realistic") & (check["departure"] == candidates[0])][
         "est_ready_h"].mean()
     right.axvline(est, color=GREY, ls=":", lw=1.5)
     right.text(est + 0.02, 88, "capacity\nestimate", color=GREY, fontsize=8)

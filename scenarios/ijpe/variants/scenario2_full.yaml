@@ -1,0 +1,10 @@
+# @package _global_
+# Scenario 2 at the full warehouse volume: the mail's full TE all in the area (a stress test).
+defaults:
+  - scenario2
+  - _self_
+
+source:
+  disruptions:
+    scenario2:
+      orders: {list: S2_full}

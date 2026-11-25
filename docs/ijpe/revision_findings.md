@@ -56,6 +56,10 @@ the pools shows how much the conclusions depend on this:
 | Part II S2 severe, affected on time | 0.42–0.45 | 0.83–0.86 |
 | Part III realistic, departure 11:00, ready in time | 7 / 10 | 10 / 10 |
 
+These runs used the earlier selections (area share 0.20, 1 TE = 0.445 m³; "severe" is
+now the full warehouse volume) and predate the break-end fix (C18 of the plan), which
+changes the push policies; the comparison is to be repeated before it is cited.
+
 The Part II policy differences come mostly from carry-over to later days, which exists under
 A and not under B. The Part III departure threshold is conditional on A. B is a
 lower-workload bound, not a candidate model.

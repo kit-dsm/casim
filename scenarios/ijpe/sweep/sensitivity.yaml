@@ -17,6 +17,6 @@ setting:
 scenario:
   base: {}
   S2: {variants: scenario2}
-  S2_severe: {variants: scenario2_severe}
+  S2_full: {variants: scenario2_full}
 decisions: [edd, submitted]
 source.times.seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
