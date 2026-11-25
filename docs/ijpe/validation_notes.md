@@ -4,14 +4,14 @@ Supports `docs/ijpe/validation_section.md`. All runs of 24 November 2026.
 
 ## Configurations
 
-| Analysis | Script | Configuration | Outputs (ignored) |
+| Analysis | Runs | Configuration | Report |
 |---|---|---|---|
-| Execution-time holdout | `scripts/ijpe/order_holdout.py --run` | `scenarios/ijpe` (its default: the fitted day, EDD pull) with `source.presence=arrival`; fit `non_picking/<day>.json` (held out), `non_picking_without_first_lines/<day>.json` (first-line sensitivity), `non_picking/week.json` (in sample); 40 seeds each | `scenarios/ijpe/outputs/order_holdout/` |
-| System-level check | `scripts/ijpe/throughput_check.py`, then `--paper` and `--utilisation` | `scenarios/ijpe_week` (its default: breaks 08:30 and 11:30, first setup per picker-day), `decisions=edd`, one day per run, rosters L and P, seeds 0-9 | `scenarios/ijpe_week/outputs/throughput_check/` |
+| Execution-time holdout | `casim run scenarios/ijpe sweep=holdout` | each day alone (`source.days`), EDD pull, pickers present until every order is picked; fit `non_picking` (each day's fit on the other five days), `non_picking_without_first_lines` (first-line sensitivity), `non_picking/week.json` (in sample); 40 seeds each | `python -m scripts.ijpe.report validation` |
+| System-level check | `casim run scenarios/ijpe sweep=throughput` | each day alone, the default configuration (breaks 08:30 and 11:30, first setup per picker-day, EDD pull, fit on all six days), staffing L and P, seeds 0-9 | the same |
 
-The data chain is `scripts/ijpe/convert.py` (cache), `scripts/ijpe/canonical.py`
-(canonical tables), `scripts/ijpe/disruptions.py` (scenario selections) and
-`scripts/ijpe/fit_non_picking.py` (the fits, also with `--without-first-lines`).
+Outputs (ignored) go to `scenarios/ijpe/outputs/<sweep>/` and `outputs/report/`. The data
+chain is `scripts/ijpe/data.py` (cache, canonical tables, scenario selections) and
+`scripts/ijpe/fit.py` (the fits, also with `--without-first-lines`).
 Rebuilt on 25 November 2026: the six fits without first-line samples came out byte-identical
 to the earlier ones, and Tables 2 and 3 of the validation section were reproduced exactly
 from the runs.
@@ -31,7 +31,7 @@ from the runs.
 An order's first line has a recorded start equal to the previous confirmation, so its
 sample holds time before the order. 996 of 43,954 line samples (2.3 %; 9.4 % of pool time;
 mean 90.0 s against 20.2 s). They are drawn for every line. Smallest correction tested:
-leave these samples out of the pools (`fit_non_picking --without-first-lines`), nothing else
+leave these samples out of the pools (`scripts.ijpe.fit --without-first-lines`), nothing else
 changed; the same held-out experiment repeated once.
 
 | Pooled, held out | Model in use | Without first-line samples |

@@ -3,7 +3,7 @@
 This document works out how the disruption scenarios of the IJPE revision are
 defined and placed in experiments. Nothing here is implemented yet. It holds
 aggregates only (plan, Section 1). The capacity workbook
-(`scenarios/ijpe_week/data/Kapazität_Volumen.xlsx`) and the WMS export are
+(`scenarios/ijpe/data/Kapazität_Volumen.xlsx`) and the WMS export are
 confidential and ignored by git; the analysis ran from scratch scripts that
 are not committed.
 
@@ -420,7 +420,7 @@ delays its following stops.
 ## Differences from the submitted scenario definitions
 
 Submitted: casim `main`, `scenarios/scenario_ijpe/config/simulation/` and
-`scenario_specific_hooks.py`. Current: `scenarios/ijpe_week/variants/` (lists,
+`scenario_specific_hooks.py`. Current: `scenarios/ijpe/variants/` (lists,
 accepted on 20 November). Proposed: this document.
 
 | | Submitted | Current | Proposed |

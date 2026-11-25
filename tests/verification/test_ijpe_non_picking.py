@@ -1,8 +1,8 @@
 """The fitted non-picking time of the IJPE day.
 
-Observation and fit (scripts/ijpe/fit_non_picking.py) on synthetic days, and
-the realization of breaks, line and setup times in the source
-(scenarios/ijpe/source.py) with common random numbers.
+Observation and fit (scripts/ijpe/fit.py) on synthetic days, and the
+realization of line and setup times (casim.domain_objects.process_truth, as
+scenarios/ijpe/source.py draws them) with common random numbers.
 """
 
 from types import SimpleNamespace
@@ -11,9 +11,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scenarios.ijpe.source import draw_breaks, process_truth
-from scripts.ijpe.fit_non_picking import Observations, fit, observe, order_effect, quantity_class
+from casim.domain_objects.process_truth import EmpiricalProcessingTimes, drawn
+from scripts.ijpe.fit import Observations, fit, observe, order_effect, quantity_class
 from casim.sources.recorded import RecordedRow
+
+
+def process_truth(fit, seed, day, orders, pickers, first_setup_s):
+    return drawn(EmpiricalProcessingTimes.from_fit(fit), seed, day, orders, pickers,
+                 first_setup_s)
 
 H = 3600
 WINDOWS = ((7 * H, 9.5 * H), (10.5 * H, 13.5 * H))
@@ -167,11 +172,6 @@ def test_lines_of_an_order_share_its_factor():
         ratios.append(r.pop())
     assert np.mean(ratios) == pytest.approx(1.0, abs=0.06)
     assert np.std(ratios) == pytest.approx(0.4, abs=0.06)
-
-
-def test_breaks_are_drawn_for_present_pickers_only():
-    drawn = draw_breaks(FIT, {0: (6 * H, 14 * H), 1: (10 * H, 14 * H)}, seed=0, day=20260413)
-    assert drawn == [(0, 8 * H, 1800.0)]
 
 
 def test_orders_that_overlap_another_order_of_the_login_give_no_sample():

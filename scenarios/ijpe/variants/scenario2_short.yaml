@@ -6,4 +6,4 @@ source:
       type: due_change
       orders: {list: S2_v1_fixed, day: "2026-04-16"}
       at: "2026-04-16 10:30"
-      due: "2026-04-16 10:30"
+      departure: "2026-04-16 11:00"

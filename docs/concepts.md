@@ -265,7 +265,7 @@ What the world does to a scenario, and no decision controls, is part of its sour
 (shifts, breaks), due dates, disruptions and the process truth are events or initial state that
 the source produces, with their parameters under `source` in `scenario.yaml`. A case that needs
 more than its data format defines writes it in its own `source.py`, usually around a library
-source; the IJPE week wraps `order_stream` this way (`scenarios/ijpe_week/source.py`). A source
+source; the IJPE case wraps `order_stream` this way (`scenarios/ijpe/source.py`). A source
 marks the orders a disruption changes in `affected_order_ids`. The core holds such a rule only
 once a second scenario uses it.
 

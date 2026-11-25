@@ -1,5 +1,5 @@
-"""The IJPE week's source on synthetic tables: the order stream (casim.sources.order_stream)
-and what scenarios/ijpe_week/source.py adds to it (disruptions, due dates, roster, times)."""
+"""The IJPE source on synthetic tables: the order stream (casim.sources.order_stream)
+and what scenarios/ijpe/source.py adds to it (days, disruptions, due dates, roster, times)."""
 
 import json
 from pathlib import Path
@@ -17,8 +17,8 @@ from scenarios.ijpe.source import store_slot
 
 H = 3600.0
 A, B = (7500.0, 1200.0), (11350.0, 2000.0)      # pick nodes of the drawing below
-WEEK = Path(__file__).resolve().parents[1] / "scenarios" / "ijpe_week"
-PICKERS = {"count": 3, "speed": 1000.0, "time_per_pick": 15.0, "tour_setup_time": 200.0}
+SCENARIO = Path(__file__).resolve().parents[1] / "scenarios" / "ijpe"
+PICKERS = {"count": 3, "speed": 1000.0}
 HOURS = [10, 12, 14, 16]
 
 
@@ -46,9 +46,9 @@ def data(tmp_path):
     return tmp_path
 
 
-def _week(data, disruptions):
-    return source_class("local", WEEK)(
-        data, epoch="2026-04-13", tables=".", pickers=PICKERS,
+def _source(data, disruptions, days=("2026-04-13", "2026-04-14")):
+    return source_class("local", SCENARIO)(
+        data, days=list(days), tables=".", pickers=PICKERS,
         roster={"days": ["2026-04-13", "2026-04-14"], "shift": ["05:30", "14:30"],
                 "pickers": [2, 1], "breaks": [["08:30", "09:00"]]},
         due_dates={"hours": HOURS, "staging_minutes": 30, "attribute": "customer"},
@@ -57,7 +57,8 @@ def _week(data, disruptions):
 
 
 def test_the_stream_releases_each_order_at_its_time_and_knows_none_before(data):
-    source = OrderStreamSource(data, epoch="2026-04-13", pickers=PICKERS)
+    source = OrderStreamSource(data, epoch="2026-04-13",
+                               pickers={**PICKERS, "time_per_pick": 15.0, "tour_setup_time": 200.0})
     domain = source.initial_state()
     events = list(source.events())
     assert domain.orders.orders == [] and len(domain.resources.resources) == 3
@@ -70,14 +71,15 @@ def test_the_stream_releases_each_order_at_its_time_and_knows_none_before(data):
 
 
 def test_disruptions_due_dates_roster_and_times(data):
-    source = _week(data, {
+    # Each disruption's orders are due 30 minutes of staging before its departure, 10:00.
+    source = _source(data, {
         # Listed before the orders they act on: orders move first, deadlines follow.
         "truck": {"type": "due_change", "orders": {"list": "S1"}, "at": "2026-04-13 07:30",
-                  "due": "2026-04-13 10:00"},
+                  "departure": "2026-04-13 10:30"},
         "move": {"type": "order_move", "orders": {"list": "S5"}, "at": "2026-04-13 06:30",
-                 "due": "2026-04-13 10:00"},
+                 "departure": "2026-04-13 10:30"},
         "extra": {"type": "order_injection", "template": "S3", "copies": 2, "first_id": 900,
-                  "at": "2026-04-13 08:30", "due": "2026-04-13 10:00"},
+                  "at": "2026-04-13 08:30", "departure": "2026-04-13 10:30"},
     })
     domain = source.initial_state()
     events = list(source.events())
@@ -108,14 +110,34 @@ def test_disruptions_due_dates_roster_and_times(data):
     assert [e.time for e in events if isinstance(e, OrderStreamClosed)] == [29.5 * H]
     # Times: the truth covers the injected orders; the pickers plan with the means.
     assert domain.truth.setup_s[0][0] == 215 and (900, 20, 4) in domain.truth.line_s
-    assert domain.resources.resources[0].tour_setup_time == 200.0
+    assert domain.resources.resources[0].tour_setup_time == 200.0   # the fit's mean setup
     assert domain.resources.resources[0].pick_time_model.means_s == (10.0, 20.0, 30.0, 40.0)
     assert domain.resources.resources[0].time_per_pick is None
 
 
+def test_one_day_runs_alone_from_its_own_midnight(data):
+    source = _source(data, {}, days=["2026-04-14"])
+    domain = source.initial_state()
+    events = list(source.events())
+    arrivals = [(e.order.order_id, e.time) for e in events if isinstance(e, OrderArrival)]
+    assert arrivals == [(3, 5.5 * H), (4, 5.5 * H)]          # Tuesday's orders only
+    assert {a.article_id for a in domain.articles.articles} == {10, 12}
+    assert [e.picker_id for e in events if isinstance(e, PickerArrival)] == [0]
+    # A folder of fits per day takes the simulated day's fit.
+    (data / "fits").mkdir()
+    (data / "fits" / "2026-04-14.json").write_text((data / "fit.json").read_text())
+    settings = {"tables": ".", "pickers": PICKERS, "roster": source.roster,
+                "due_dates": source.due_dates, "times": {**source.times, "fit": "fits"}}
+    one_day = source_class("local", SCENARIO)(data, days="2026-04-14", **settings)
+    assert one_day.fit() == source.fit()
+    with pytest.raises(ValueError, match="run one day"):
+        source_class("local", SCENARIO)(data, days=["2026-04-13", "2026-04-14"],
+                                        **settings).fit()
+
+
 def test_an_unknown_disruption_and_a_leftover_exogenous_block_are_refused(data):
     with pytest.raises(ValueError, match="type must be one of"):
-        _week(data, {"x": {"type": "earthquake"}})
+        _source(data, {"x": {"type": "earthquake"}})
     with pytest.raises(ValueError, match="not a configuration key"):
         check(OmegaConf.create({"source": {"name": "local"}, "exogenous": {}}))
 
@@ -126,9 +148,9 @@ def test_every_picker_day_starts_with_the_first_setup(data, tmp_path):
     import pandas as pd
     from casim.run import compose_scenario, run
 
-    cfg = compose_scenario(WEEK, [
+    cfg = compose_scenario(SCENARIO, [
         f"source.tables={data.as_posix()}", f"source.times.fit={(data / 'fit.json').as_posix()}",
-        "source.epoch=2026-04-13", "source.pickers.count=3",
+        "source.pickers.count=3",
         "source.roster.days=[2026-04-13,2026-04-14]", "source.roster.pickers=[2,1]",
         "source.disruptions={}"], tmp_path)
     run(cfg)

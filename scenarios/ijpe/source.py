@@ -1,99 +1,93 @@
-"""One historic picking day of the WMS export with the fitted time model.
+"""The IJPE case: the recorded order stream with the world around it.
 
-Lines are assigned to days by timestamp (the order's pick date) and located on
-the warehouse graph of ``data/layout.csv`` by (aisle, house, place). Left out,
-and counted in ``excluded``: lines without a pick node in the layout (aisle 10
-and one location in aisle 7), and orders picked by more than one picker.
-Pickers are numbered per day in the order of their first line;
-``casim.sources.recorded`` builds the state, the recorded tours (one per
-order) and the presence.
+``casim.sources.order_stream`` reads the orders and lines of the canonical
+tables (``data/canonical``, ``scripts/ijpe/data.py``); this source adds what the
+case says happens to them and no decision controls, each from one parameter of
+``source`` in ``scenario.yaml``:
 
-The day's fit (``scripts/ijpe/fit_non_picking.py``, ``data/non_picking/<day>.json``,
-fitted on the other study days, or ``fit`` relative to the data directory) gives
-breaks, tour setup and line time: breaks are timed departures drawn per picker
-and window; the realized time of every order line and of every setup of a
-picker is fixed in the process truth (``casim.domain_objects.process_truth``),
-drawn with ``seed``; the resources plan with the means (setup, and line time by
-quantity class, ``ClassPickTime``). A line's time is drawn from a stream seeded
-by seed, day and order (one draw per position), a picker's setups from a stream
-seeded by seed, day and picker, so every policy of a replication meets the same
-times. A picker's first setup of the day is ``tour_setup_time``, since no gap
-before its first tour is observed. Each order is due at its store's slot of the
-synthetic dispatch plan minus 30 minutes of staging (docs/ijpe/departure_fallback.md).
+- ``days``: the study days simulated, one date or a list. The epoch is
+  midnight of the first; the orders of the other days are left out, so one day
+  runs alone from an empty warehouse;
+- ``disruptions``: named disruptions, applied first in the order of their
+  names; variants add them. ``type`` is one of
+  - ``order_move``: the selected orders arrive at ``at`` and no longer at their
+    release;
+  - ``order_injection``: ``copies`` copies of ``templates/<template>.csv``
+    arrive at ``at`` with ids from ``first_id`` (optionally ``attributes`` such
+    as the store);
+  - ``due_change``: at ``at`` a ``TruckDisruption`` makes the selected orders
+    due for ``departure``; with ``only_earlier`` (default) an order already due
+    earlier keeps its deadline;
 
-A login is not always one person (overlapping scan windows of one login), and
-the scans do not tell how many people worked, so staffing is an assumption.
+  ``departure`` (optional for a move or an injection) is a truck's departure;
+  the orders are due ``due_dates.staging_minutes`` before it;
+- ``due_dates``: an order without a due date gets its store's slot of the
+  synthetic dispatch plan (docs/ijpe/departure_fallback.md, ``store_slot``)
+  minus the staging time, on its day; ``profile`` names the share of stores per
+  slot in ``profiles`` (``null``: equally likely slots), or is ``bucket``: due
+  at the end of the hour of the order's recorded completion (the submitted rule,
+  feasible by construction, a reference only);
+- ``roster``: per day of ``days``, ``pickers`` pickers arrive at the shift
+  start, take the ``breaks`` (the same list for everyone) and leave at the
+  shift end; each departure waits for the running tour. Every picker-day begins
+  with the first setup ``times.first_setup_s``;
+- ``times``: the realized time of every line and setup drawn from the fit
+  (``scripts/ijpe/fit.py``) with ``seed``, from a stream keyed by seed, epoch
+  and order (lines) or picker (setups), so every policy of a replication meets
+  the same times; the pickers plan with the means (setup, and line time by
+  quantity class, ``ClassPickTime``). ``fit`` is a file, or a folder of fits
+  per day (``non_picking``: each day's fit on the other five days), which needs
+  one day. ``line_scale`` (default 1) multiplies the realized line times only.
+
+Orders are selected by ``{list: <name>}`` (``lists.csv``) or ``{ids: [...]}``,
+optionally only those released on a ``day``. Every order a disruption moves,
+adds or changes is marked affected. Lists and templates lie with the tables,
+fits under the data folder.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from ware_ops_algos.domain_models import (
+    Article, Location, Order, OrderPosition, RecordedLine, RecordedPickingPlan, RecordedTour,
+)
+
 from casim.domain_objects.process_truth import EmpiricalProcessingTimes, drawn
 from casim.domain_objects.sim_domain import SimWarehouseDomain
 from casim.events.base_events import Event
-from casim.sources.grid_layout import GridLayout
-from casim.sources.recorded import RecordedReplay, RecordedRow, TimeModel
+from casim.events.operational_events import (
+    OrderArrival, OrderStreamClosed, PickerArrival, PickerDeparture, TruckDisruption,
+)
+from casim.sources.order_stream import OrderStreamSource
+
+DAY_S = 86400.0
+DISRUPTIONS = ("order_move", "order_injection", "due_change")
 
 
-STUDY_DAYS = ("2026-04-11", "2026-04-13", "2026-04-14", "2026-04-15",
-              "2026-04-16", "2026-04-17")
-# The scheduled breaks around 08:00 and 12:00: a picker's longest spell
-# without a record of at least 10 minutes starting in each window is its break
-# (scripts/ijpe/fit_non_picking.py).
-BREAK_WINDOWS = ((7.0 * 3600, 9.5 * 3600), (10.5 * 3600, 13.5 * 3600))
-BREAK_MIN_S = 600.0
-DEPARTURE_HOURS = (10, 12, 14, 16)
-STAGING_MINUTES = 30
-# The canonical tables of the WMS export (scripts/ijpe/canonical.py writes them).
-CANONICAL = Path(__file__).resolve().parent / "data" / "canonical"
-TEXT = {"order_id": str, "picker": str, "customer": str, "day": str, "list": str}
-
-
-def day_lines(day: str, tables: Path = CANONICAL) -> tuple[pd.DataFrame, dict[str, int]]:
-    """The recorded lines of the cohort picked on ``day``, and what the cohort
-    leaves out that day (``excluded.csv``).
-
-    Columns: ``order``, ``article``, ``quantity``, ``node`` (pick node), ``picker``
-    (login), ``start``, ``end`` (timestamps), ``row`` (sheet row), ``customer``.
-    """
-    orders = pd.read_csv(tables / "orders.csv", dtype=TEXT)
-    orders = orders[orders["day"] == str(day)]
-    lines = pd.read_csv(tables / "lines.csv", dtype=TEXT)
-    lines = lines.merge(orders[["order_id", "customer"]], on="order_id", how="inner")
-    frame = pd.DataFrame({
-        "order": lines["order_id"].to_numpy(), "article": lines["article"].astype("int64").to_numpy(),
-        "quantity": lines["quantity"].astype("int64").to_numpy(),
-        "node": list(zip(lines["x"].astype(float), lines["y"].astype(float))),
-        "picker": lines["picker"].to_numpy(), "start": pd.to_datetime(lines["start"]).to_numpy(),
-        "end": pd.to_datetime(lines["end"]).to_numpy(), "row": lines["row"].astype("int64").to_numpy(),
-        "customer": lines["customer"].to_numpy()}, index=lines["row"].astype("int64").to_numpy())
-    excluded = pd.read_csv(tables / "excluded.csv", dtype={"day": str})
-    excluded = excluded[excluded["day"] == str(day)]
-    return frame, {item: int(count) for item, count in zip(excluded["item"], excluded["count"])}
+def clock(text) -> float:
+    """Seconds after midnight of ``HH:MM``."""
+    hours, minutes = str(text).split(":")
+    return int(hours) * 3600.0 + int(minutes) * 60.0
 
 
 def store_slot(store, count: int, shares=None) -> int:
     """A neutral, reproducible slot index of a store (SHA-256 of its number): the
-    synthetic dispatch plan of docs/ijpe/departure_fallback.md, shared by the day
-    and the week (scenarios/ijpe_week). Without ``shares`` the slots are equally
-    likely (the hash modulo ``count``); with ``shares`` (one per slot, summing to
-    1) the hash read as a number in [0, 1) falls into the slot of that share, so
-    every profile orders the stores the same way and only cuts them elsewhere."""
+    synthetic dispatch plan of docs/ijpe/departure_fallback.md. Without ``shares``
+    the slots are equally likely (the hash modulo ``count``); with ``shares`` (one
+    per slot, summing to 1) the hash read as a number in [0, 1) falls into the slot
+    of that share, so every profile orders the stores the same way and only cuts
+    them elsewhere."""
     value = int.from_bytes(sha256(str(store).encode("utf-8")).digest()[:8], "big")
     if shares is None:
         return value % count
     return min(int(np.searchsorted(np.cumsum(shares), value / 2.0 ** 64, side="right")),
                count - 1)
-
-
-def _day_key(day: str) -> int:
-    return int(pd.Timestamp(day).strftime("%Y%m%d"))
 
 
 def apply_fitted_times(domain: SimWarehouseDomain, fit: dict, seed: int, key: int, orders,
@@ -109,78 +103,183 @@ def apply_fitted_times(domain: SimWarehouseDomain, fit: dict, seed: int, key: in
         picker.time_per_pick = None   # no second, class-free line time
 
 
-def draw_breaks(fit: dict, roster: dict[int, tuple[float, float]], seed: int, day: int
-                ) -> list[tuple[int, float, float]]:
-    """(picker, request time, duration): per picker present in a break window, its
-    break with the fitted share, start and duration drawn together."""
-    rng = np.random.default_rng([seed, day, 0])
-    drawn_breaks = []
-    for picker, (arrival, departure) in sorted(roster.items()):
-        for brk in fit["breaks"]:
-            low, high = brk["window"]
-            present = min(departure, high) > max(arrival, low)
-            if brk["samples"] and present and rng.random() < brk["share"]:
-                start, duration = brk["samples"][rng.integers(len(brk["samples"]))]
-                if arrival <= start <= departure:
-                    drawn_breaks.append((picker, float(start), float(duration)))
-    return drawn_breaks
-
-
-def process_truth(fit: dict, seed: int, day: int, orders, pickers, first_setup_s: float):
-    """The process truth of the fitted day: ``casim.domain_objects.process_truth.drawn``
-    with the day as stream key."""
-    return drawn(EmpiricalProcessingTimes.from_fit(fit), seed, day, orders, pickers,
-                 first_setup_s)
-
-
 class ScenarioSource:
-    def __init__(self, data_dir: Path, *, day: str, shift_start_s: float,
-                 pause_threshold_s: float, speed: float, time_per_pick: float,
-                 tour_setup_time: float, setup_in_gap: bool, stops_in_tours: bool,
-                 presence: str, seed: int = 0, fit: str | None = None):
-        self.day = str(day)
-        data_dir = Path(data_dir)
-        tables = data_dir / "canonical"
-        layout, _ = GridLayout().build(tables / "layout.csv")
-        lines, self.excluded = day_lines(self.day, tables)
-        midnight = pd.Timestamp(day)
-        lines = lines.sort_values(["start", "row"])
-        if (lines.groupby("order")["customer"].nunique() != 1).any():
-            raise ValueError("an order belongs to several stores")
-        self.customer_by_order = lines.groupby("order")["customer"].first().to_dict()
-        picker_ids = {picker: index for index, picker in enumerate(lines["picker"].unique())}
-        rows = [RecordedRow(picker=picker_ids[line.picker], order=int(line.order),
-                            article=int(line.article), quantity=int(line.quantity),
-                            node=line.node, start_s=(line.start - midnight).total_seconds(),
-                            end_s=(line.end - midnight).total_seconds())
-                for line in lines.itertuples()]
-        # For the fit (scripts/ijpe/fit_non_picking.py): the export rows replayed
-        # and the picker numbers.
-        self.picker_ids, self.rows_kept = picker_ids, tuple(lines["row"])
-        self.replay = RecordedReplay(
-            rows, layout, TimeModel(float(speed), float(time_per_pick), float(tour_setup_time), None),
-            shift_start_s=float(shift_start_s), pause_threshold_s=float(pause_threshold_s),
-            setup_in_gap=setup_in_gap, presence=presence, stops_in_tours=stops_in_tours)
-        self.seed = int(seed)
-        self._fit_path = data_dir / (fit if fit else f"non_picking/{self.day}.json")
-        self._domain: SimWarehouseDomain | None = None
+    def __init__(self, data_dir: Path, *, days, tables: str, pickers: Mapping,
+                 roster: Mapping, due_dates: Mapping, times: Mapping,
+                 disruptions: Mapping | None = None):
+        self.days = [str(days)] if isinstance(days, str) else [str(day) for day in days]
+        self.root = Path(data_dir)
+        self.stream = OrderStreamSource(data_dir, epoch=self.days[0], pickers=pickers,
+                                        tables=tables, days=self.days)
+        self.data_dir, self.epoch = self.stream.data_dir, self.stream.epoch
+        self.roster, self.due_dates, self.times = dict(roster), dict(due_dates), dict(times)
+        self.disruptions = dict(disruptions or {})
+        for name, rule in self.disruptions.items():
+            if rule.get("type") not in DISRUPTIONS:
+                raise ValueError(f"disruption {name}: type must be one of {DISRUPTIONS}")
+        self.order_attributes = dict(self.stream.order_attributes)
+        self.affected_order_ids: frozenset[int] = frozenset()
+        self._events: list[Event] = []
+
+    def at(self, when) -> float:
+        return (pd.Timestamp(when) - self.epoch).total_seconds()
+
+    def due(self, rule) -> float | None:
+        """A rule's deadline: its truck's departure minus the staging time."""
+        if "departure" not in rule:
+            return None
+        return self.at(rule["departure"]) - float(self.due_dates["staging_minutes"]) * 60
+
+    def fit(self) -> dict:
+        path = self.root / self.times["fit"]
+        if path.is_dir():
+            if len(self.days) != 1:
+                raise ValueError(f"times.fit {path.name}/ holds a fit per day: run one day")
+            path = path / f"{self.days[0]}.json"
+        if not path.exists():
+            raise ValueError(f"{path} is missing: python -m scripts.ijpe.fit")
+        return json.loads(path.read_text())
+
+    def _selected(self, selector: Mapping, arrivals: dict[int, OrderArrival]) -> list[int]:
+        if "list" in selector:
+            lists = pd.read_csv(self.data_dir / "lists.csv")
+            ids = set(lists.loc[lists["list"] == selector["list"], "order_id"].astype(int))
+        else:
+            ids = {int(i) for i in selector["ids"]}
+        chosen = [i for i in sorted(ids) if i in arrivals]
+        if "day" in selector:
+            low = self.at(selector["day"])
+            chosen = [i for i in chosen if low <= arrivals[i].time < low + DAY_S]
+        return chosen
+
+    def _order_move(self, rule, arrivals) -> set[int]:
+        time, chosen = self.at(rule["at"]), self._selected(rule["orders"], arrivals)
+        for order_id in chosen:
+            order = arrivals[order_id].order
+            order.order_date = time
+            if "departure" in rule:
+                order.due_date = self.due(rule)
+            arrivals[order_id] = OrderArrival(time, order)
+        return set(chosen)
+
+    def _order_injection(self, rule, arrivals) -> set[int]:
+        template = pd.read_csv(self.data_dir / "templates" / f"{rule['template']}.csv")
+        time = self.at(rule["at"])
+        ids = [int(rule["first_id"]) + k for k in range(int(rule["copies"]))]
+        if set(ids) & set(arrivals):
+            raise ValueError(f"injected order ids {ids} are taken")
+        storage, articles = self.domain.storage, self.domain.articles
+        stored = {(loc.article_id, (loc.x, loc.y)) for loc in storage.locations}
+        known = {a.article_id for a in articles.articles}
+        lines = [(int(r.article), int(r.quantity), (float(r.x), float(r.y)))
+                 for r in template.itertuples()]
+        for article, _, node in lines:
+            if (article, node) not in stored:
+                stored.add((article, node))
+                storage.locations.append(Location(x=node[0], y=node[1], article_id=article,
+                                                  amount=10 ** 9))
+            if article not in known:
+                known.add(article)
+                articles.articles.append(Article(article_id=article))
+        storage.build_article_location_mapping()
+        tours = list(self.domain.information.processes["recorded_plan"].tours)
+        for order_id in ids:
+            order = Order(order_id=order_id, order_date=time, due_date=self.due(rule))
+            order.order_positions.extend(OrderPosition(order_number=order_id, article_id=a,
+                                                       amount=q) for a, q, _ in lines)
+            arrivals[order_id] = OrderArrival(time, order)
+            self.order_attributes[order_id] = dict(rule.get("attributes", {}))
+            tours.append(RecordedTour(tour_id=max((t.tour_id for t in tours), default=-1) + 1,
+                                      picker_id=-1, lines=tuple(
+                                          RecordedLine(order_id, a, node) for a, _, node in lines)))
+        self.domain.information.processes["recorded_plan"] = RecordedPickingPlan(tuple(tours))
+        return set(ids)
+
+    def _due_change(self, rule, arrivals) -> set[int]:
+        due, only_earlier = self.due(rule), rule.get("only_earlier", True)
+        chosen = [i for i in self._selected(rule["orders"], arrivals)
+                  if not only_earlier or arrivals[i].order.due_date is None
+                  or arrivals[i].order.due_date > due]
+        self._events.append(TruckDisruption(self.at(rule["at"]), chosen, due))
+        return set(chosen)
 
     def initial_state(self) -> SimWarehouseDomain:
-        # The fit is read here, not above: scripts/ijpe/fit_non_picking.py builds this
-        # source to observe the recorded day before any fit exists.
-        if not self._fit_path.exists():
-            raise ValueError(f"{self._fit_path} is missing: python -m scripts.ijpe.fit_non_picking")
-        fit = json.loads(self._fit_path.read_text())
-        self.replay.absences = draw_breaks(fit, self.replay.roster(), self.seed, _day_key(self.day))
-        self._domain = self.replay.domain()
-        apply_fitted_times(self._domain, fit, self.seed, _day_key(self.day),
-                           self._domain.orders.orders, self.replay.pickers,
-                           self.replay.time_model.tour_setup_time)
-        for order in self._domain.orders.orders:
-            customer = self.customer_by_order[str(order.order_id)]
-            hour = DEPARTURE_HOURS[store_slot(customer, len(DEPARTURE_HOURS))]
-            order.due_date = hour * 3600 - STAGING_MINUTES * 60
-        return self._domain
+        self.domain = self.stream.initial_state()
+        arrivals = {e.order.order_id: e for e in self.stream.events()
+                    if isinstance(e, OrderArrival)}
+        self._events = []
+        affected: set[int] = set()
+        # Orders first: moved and injected orders get their slot like any other.
+        for rule in self.disruptions.values():
+            if rule["type"] != "due_change":
+                affected |= getattr(self, f"_{rule['type']}")(rule, arrivals)
+
+        # Due dates: the store's slot minus staging, on the order's day.
+        hours = list(self.due_dates["hours"])
+        staging = float(self.due_dates["staging_minutes"]) * 60
+        profile = self.due_dates.get("profile", "loose")
+        shares = self.due_dates.get("profiles", {}).get(profile)
+        bucket = {}
+        if profile == "bucket":
+            # The submitted rule: due at the end of the hour of the recorded completion
+            # (feasible by construction; a reference only, needs recorded times).
+            done = pd.read_csv(self.data_dir / "lines.csv", usecols=["order_id", "end"])
+            done = pd.to_datetime(done.groupby("order_id")["end"].max())
+            bucket = {int(i): self.at(t.floor("h") + pd.Timedelta(hours=1))
+                      for i, t in done.items()}
+        for order_id, arrival in arrivals.items():
+            if order_id in bucket and arrival.order.due_date is None:
+                arrival.order.due_date = bucket[order_id]
+            elif arrival.order.due_date is None:
+                midnight = np.floor(arrival.time / DAY_S) * DAY_S
+                store = self.order_attributes.get(order_id, {}).get(self.due_dates["attribute"])
+                slot = store_slot(store, len(hours), shares)
+                arrival.order.due_date = midnight + hours[slot] * 3600.0 - staging
+        for rule in self.disruptions.values():
+            if rule["type"] == "due_change":
+                affected |= self._due_change(rule, arrivals)
+
+        # Presence: the roster of each simulated day.
+        if len(self.roster["days"]) != len(self.roster["pickers"]):
+            raise ValueError("roster: one picker count per day of roster.days")
+        rostered = dict(zip(map(str, self.roster["days"]), self.roster["pickers"]))
+        missing = [day for day in self.days if day not in rostered]
+        if missing or max(rostered[day] for day in self.days) > len(self.domain.resources.resources):
+            raise ValueError(f"roster: one picker count per day of roster.days, at most "
+                             f"source.pickers.count (days without one: {missing})")
+        start, end = (clock(t) for t in self.roster["shift"])
+        breaks = [(clock(a), clock(b)) for a, b in self.roster.get("breaks", ())]
+        if not start < end or any(not start <= a < b <= end for a, b in breaks):
+            raise ValueError("roster: the shift must end after it starts, breaks lie inside it")
+        for day in self.days:
+            midnight, count = self.at(day), int(rostered[day])
+            for picker in range(count):
+                self._events.append(PickerArrival(midnight + start, picker))
+                self._events.append(PickerDeparture(midnight + end, picker))
+            self._events += [PickerDeparture(midnight + a, picker, duration=b - a)
+                             for picker in range(count) for a, b in breaks]
+
+        # Times: drawn from the fit; the pickers plan with the means.
+        fit = self.fit()
+        first_setup = float(self.times.get("first_setup_s", np.mean(fit["setup_s"])))
+        apply_fitted_times(self.domain, fit, int(self.times["seed"]),
+                           int(self.epoch.strftime("%Y%m%d")),
+                           [a.order for a in arrivals.values()],
+                           [p.id for p in self.domain.resources.resources],
+                           first_setup)
+        # Every shift begins with the first setup (a picker is one resource all week).
+        self.domain.truth.first_setup_per_shift = True
+        scale = float(self.times.get("line_scale", 1.0))
+        if scale != 1.0:
+            truth = self.domain.truth
+            truth.line_s = {key: tuple(scale * s for s in seconds)
+                            for key, seconds in truth.line_s.items()}
+
+        self.affected_order_ids = frozenset(affected)
+        self._events += arrivals.values()
+        self._events.append(OrderStreamClosed(max(a.time for a in arrivals.values())))
+        self._events.sort(key=lambda event: event.time)
+        return self.domain
 
     def events(self) -> Iterator[Event]:
-        return iter(sorted(self.replay.events(self._domain), key=lambda event: event.time))
+        return iter(self._events)

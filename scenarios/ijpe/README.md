@@ -1,53 +1,92 @@
-# IJPE: one historic picking day with the fitted time model
+# IJPE: the recorded picking week of a grocery retailer's warehouse
 
 ## Question
 
-How well does CASIM's time model predict the recorded picking days of the warehouse's WMS
-export (Saturday 11 April and Monday 13 to Friday 17 April 2026) out of sample? This
-scenario is the held-out execution-time validation of `docs/ijpe/validation_section.md`,
-Section 1. The disruption and policy experiments run on the week (`scenarios/ijpe_week`).
+The case of the IJPE revision (`docs/ijpe/plan.md`): the six study days of the warehouse's
+WMS export (Saturday 11 and Monday 13 to Friday 17 April 2026) as one order stream, with a
+fitted time model. Does the model predict the recorded execution times out of sample and
+the recorded throughput of each day (`docs/ijpe/validation_section.md`)? How do disruptions
+and the reactions to them play out (Part II), and how early can a requested departure be
+served (Part III)?
 
 ## Data source
 
-The data is confidential. The user places the WMS export, the article master data and
-`layout.csv` in `data/` (`data/SOURCE.md`); nothing at order, line or picker level is ever
-committed. Without the data the scenario composes and checks but does not run.
+Confidential: the user places the WMS export and the article master data in `data/`
+(`data/SOURCE.md`); nothing at order, line or picker level is ever committed. Without the
+data the scenario composes and checks but does not run. Three scripts build what it reads:
 
-`source.py` reads the canonical tables (`data/canonical/`, written by
-`python -m scripts.ijpe.canonical`), builds the warehouse graph with
-`casim.sources.grid_layout` and the state, the recorded tours and the presence with
-`casim.sources.recorded`. Days are assigned by timestamp. Lines without a pick node (aisle 10,
-one location in aisle 7) and orders picked by two pickers are left out and counted.
+```bash
+uv run --with openpyxl python -m scripts.ijpe.data   # canonical tables and disruption selections
+python -m scripts.ijpe.fit                           # the fits (also --without-first-lines)
+```
+
+`data/canonical/` holds `orders.csv` (order, day, release at 05:30, store), `lines.csv`
+(order lines at their pick nodes, with the recorded login and times), `lists.csv` (the
+warehouse's disruption lists and the selections), `templates/` and the layout;
+`data/non_picking/` the fits: `<day>.json` on the other five days, `week.json` on all six.
+
+## What the world does (`source.py`)
+
+The library source `order_stream` releases each order at 05:30 of its day; an order still
+open at the end of a shift is picked in the next. `source.py` adds, from `source` in
+`scenario.yaml`:
+
+- `days`: the simulated days, all six by default; one day (`source.days=2026-04-14`) runs
+  alone from an empty warehouse;
+- `roster`: every day 05:30 to 14:30, 21, 17, 16, 19, 15 and 7 pickers (the logins with
+  work in aisles 1 to 8, staffing L of the validation), two 30-minute breaks at 08:30 and
+  11:30 (assumed times); every picker-day begins with the first setup of 215 s. The
+  partner's login-days (25, 17, 19, 20, 18, 7) are staffing P;
+- `due_dates`: the synthetic dispatch plan (`docs/ijpe/departure_fallback.md`): a store's
+  slot at 10, 12, 14 or 16 h minus 30 minutes of staging;
+- `times`: each line's and setup's time drawn from the fit with `seed`; the pickers plan
+  with the means. `fit: non_picking` takes the simulated day's held-out fit;
+- `disruptions`: what the variants add.
+
+## Variants
+
+The disruptions of plan P2.1 (`docs/ijpe/scenarios.md`): whole stores of the original
+departure's slot, largest first, at the realistic volume (the TE the partner's mail names
+times 0.20, an assumed share of the area) or, `*_severe`, the mail's full TE all in the
+area (worst case). Every deadline is the departure minus 30 minutes of staging.
+
+| Variant | Rule |
+|---|---|
+| `scenario1` | Monday 07:30: stores of the 14:00 slot ("13:00"), 24 TE, now leaving at 10:00 |
+| `scenario2` | Thursday 09:30: stores of the 14:00 slot, 20 TE, now leaving at 11:00 |
+| `scenario2_short` | the same requested at 10:30, when the goods are due (the submitted timing) |
+| `scenario3` | Wednesday 08:30: one new store order of 1.2 TE from the generator, leaving at 10:00 |
+| `scenario4` | Thursday's stores of the 10:00 slot, 40 TE, picked on Wednesday from 06:30, leaving at 10:00; next-day picking ahead is not in the export |
+| `scenario2_and_4` | both (P4.4); the two selections share no order |
 
 ## Decisions
 
-`decisions/pull.yaml` with `cosy_repo/recorded_tours_edd_ushape.yaml`: when the orders are
-in, OBRSP makes each recorded order a pick list at its recorded pick locations
-(`RecordedIA`, `RecordedTours`), routes it with U-shape and commits nothing; ORSP gives each
-picker that becomes free the open tour due first (EDD pull). Each order is due at its store's
-slot of the synthetic dispatch plan minus 30 minutes (`docs/ijpe/departure_fallback.md`).
+`edd` (default): pick lists of one order, routed once with U-shape; each idle picker takes
+the open tour due first. The reaction policies of P4.1: `submitted` (push plan at the shift
+start, re-plan every unstarted tour at a disruption), `append_only`, `no_reaction` and
+`rolling` (one tour per picker at a time).
 
-## What the source emits
+## Sweeps and reports
 
-- one picker per recorded login; presence `recorded` (arrive at the setup start of the first
-  recorded tour, leave after the last line) or `arrival` (arrive the same way, never leave;
-  the validation uses it so that every order is executed);
-- the day's fit on the other five days (`data/non_picking/<day>.json`, or `source.fit`):
-  breaks as timed departures drawn per picker and window, and the realized time of every line
-  and setup fixed in the process truth with `source.seed`; the pickers plan with the means.
-
-## How to run
+Every result of the revision is a sweep of this scenario and one report:
 
 ```bash
-uv run --with openpyxl python -m scripts.ijpe.convert   # once: cache the export
-python -m scripts.ijpe.canonical                        # once: the canonical tables
-python -m scripts.ijpe.fit_non_picking                  # once: the fits
-python -m casim run scenarios/ijpe source.day=2026-04-14 source.seed=3
-python -m scripts.ijpe.order_holdout --run              # Table 1, Table S1, Figures X and S1
+python -m casim run scenarios/ijpe sweep=holdout --workers 8      # 720 runs
+python -m casim run scenarios/ijpe sweep=throughput --workers 8   # 120 runs
+python -m scripts.ijpe.report validation                          # Tables 1, S1, 2, 3, Figures X, S1, Y
+python -m casim run scenarios/ijpe sweep=part2 --workers 8        # 550 runs
+python -m casim run scenarios/ijpe sweep=sensitivity --workers 8  # 360 runs
+python -m scripts.ijpe.report part2
+python -m casim run scenarios/ijpe sweep=departure --workers 8    # 480 runs
+python -m scripts.ijpe.report departure
 ```
+
+Runs go to `outputs/<sweep>/<run>/`; `--resume` skips the finished ones. A single run:
+`python -m casim run scenarios/ijpe decisions=submitted variants=scenario4 source.times.seed=7`.
 
 ## Expected outputs
 
-CASIM's outputs per run; `scripts/ijpe/order_holdout.py` compares the within-order
-confirmation intervals of 686 orders with the WMS over 40 seeds per day. Reference result:
-`docs/ijpe/validation_section.md`, Table 1 (pooled MAE 6.5 min, 90 % coverage 84 %).
+CASIM's outputs per run; `facts/orders.csv` marks the affected orders. Times are seconds
+from midnight of the first simulated day. The report writes aggregate tables to
+`outputs/report/` and figures to `docs/ijpe/figures/`. Reference results:
+`docs/ijpe/validation_section.md`.

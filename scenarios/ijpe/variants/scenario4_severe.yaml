@@ -1,0 +1,10 @@
+# @package _global_
+# Scenario 4 at the severe volume: the mail's full TE all in the area (worst case).
+defaults:
+  - scenario4
+  - _self_
+
+source:
+  disruptions:
+    scenario4:
+      orders: {list: S4_v5_fixed}

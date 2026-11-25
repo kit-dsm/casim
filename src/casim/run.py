@@ -62,18 +62,50 @@ def compose_scenario(scenario_dir: Path, overrides: list[str] = (),
     return OmegaConf.merge(shared, cfg)
 
 
-def sweep_overrides(cfg: DictConfig) -> list[list[str]]:
-    """The override lists of a ``sweep`` group file: the product of its value lists.
+def _override_value(value) -> str:
+    """A value as Hydra override syntax."""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, list):
+        return "[" + ",".join(_override_value(item) for item in value) + "]"
+    text = str(value)
+    return f"'{text}'" if any(c in text for c in ",[]{}()'\"=") else text
 
-    A sweep file maps override keys to a value or a list of values, for
-    example ``source.filepath: [a.txt, b.txt]`` and ``decisions: [x, y]``.
+
+def sweep_overrides(cfg: DictConfig) -> list[tuple[str, list[str]]]:
+    """The runs of a ``sweep`` group file: the product of its axes, each with a name.
+
+    A sweep file maps override keys to a value (set in every run) or a list
+    of values (an axis), for example ``source.filepath: [a.txt, b.txt]`` and
+    ``decisions: [x, y]``. A mapping is an axis of named cases, each a mapping
+    of overrides set together (``{}`` sets none), for example
+    ``staffing: {L: {}, P: {source.roster.pickers: [25, 17]}}``. A run's name,
+    its output folder, joins ``axis=value`` (the key's last part) or
+    ``axis=case`` for the axes with more than one entry.
     """
     if not cfg.get("sweep"):
         return []
     sweep = OmegaConf.to_container(cfg.sweep, resolve=True)
-    axes = [[f"{key}={value}" for value in (values if isinstance(values, list) else [values])]
-            for key, values in sweep.items()]
-    return [list(combination) for combination in product(*axes)] if axes else []
+    short = [key.rsplit(".", 1)[-1] for key in sweep]
+    axes = []
+    for (key, values), label in zip(sweep.items(), short):
+        label = key if short.count(label) > 1 else label
+        if isinstance(values, dict):
+            cases = [(name, [f"{k}={_override_value(v)}" for k, v in (case or {}).items()])
+                     for name, case in values.items()]
+        else:
+            values = values if isinstance(values, list) else [values]
+            cases = [(_override_value(v), [f"{key}={_override_value(v)}"]) for v in values]
+        axes.append([(f"{label}={name}" if len(cases) > 1 else "", items)
+                     for name, items in cases])
+    runs = []
+    for combination in product(*axes):
+        name = ",".join(part for part, _ in combination if part) or "run"
+        name = "".join("_" if c in '<>:"/\\|?* ' else c for c in name)
+        runs.append((name, [item for _, items in combination for item in items]))
+    return runs
 
 
 def check(cfg: DictConfig) -> dict[str, DecisionSetup]:

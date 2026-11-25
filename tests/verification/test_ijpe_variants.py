@@ -1,6 +1,6 @@
-"""The disruption scenarios of the IJPE week (scenarios/ijpe_week/variants, plan P2.1).
+"""The disruption scenarios of the IJPE case (scenarios/ijpe/variants, plan P2.1).
 
-The variants select whole stores from the lists that scripts/ijpe/disruptions.py
+The variants select whole stores from the lists that scripts/ijpe/data.py
 writes into the confidential canonical tables, so the tests need the IJPE data.
 """
 
@@ -13,14 +13,14 @@ from omegaconf import OmegaConf
 from casim.events.operational_events import OrderArrival, OrderStreamClosed, TruckDisruption
 from casim.run import compose_scenario
 from casim.sources.base import build_source
-from scripts.ijpe.disruptions import AREA_SHARE, S3, STORE_SCENARIOS, TE_M3, VOLUMES, slot_hour
+from scripts.ijpe.data import AREA_SHARE, S3, STORE_SCENARIOS, TE_M3, VOLUMES, slot_hour
 
 ROOT = Path(__file__).resolve().parents[2]
-WEEK = ROOT / "scenarios" / "ijpe_week"
+WEEK = ROOT / "scenarios" / "ijpe"
 TABLES = ROOT / "scenarios" / "ijpe" / "data" / "canonical"
 pytestmark = pytest.mark.skipif(
     not (TABLES / "templates" / "S3_v1_fixed.csv").exists(),
-    reason="confidential IJPE data with the P2.1 selections (python -m scripts.ijpe.disruptions)")
+    reason="confidential IJPE data with the P2.1 selections (python -m scripts.ijpe.data)")
 H, DAY = 3600.0, 86400.0
 MONDAY, WEDNESDAY, THURSDAY = 2 * DAY, 4 * DAY, 5 * DAY     # epoch Saturday 2026-04-11
 
@@ -103,8 +103,18 @@ def test_thursday_stores_of_the_ten_oclock_slot_move_to_wednesday(plain):
     _whole_stores_of_the_slot(moved, "S4")
 
 
+@pytest.mark.parametrize("variant, list_", [
+    ("scenario1_severe", "S1_v5_fixed"), ("scenario2_severe", "S2_v5_fixed"),
+    ("scenario4_severe", "S4_v5_fixed")])
+def test_a_severe_variant_selects_the_full_volume(variant, list_):
+    source, _ = _week(variant)
+    assert set(source.affected_order_ids) <= _listed(list_)
+    assert len(source.affected_order_ids) > len(_week(variant.removesuffix("_severe"))[0]
+                                                .affected_order_ids)
+
+
 def test_scenarios_two_and_four_combine_without_a_shared_order():
-    source, events = _week("scenario2_4")
+    source, events = _week("scenario2_and_4")
     [truck] = [e for e in events if isinstance(e, TruckDisruption)]
     moved, _ = _week("scenario4")
     assert not set(moved.affected_order_ids) & set(truck.order_ids)

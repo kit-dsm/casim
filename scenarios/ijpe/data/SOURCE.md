@@ -8,23 +8,23 @@ pushed or quoted at order, line or picker level. The user places it here
 under this name; `SHA256SUMS.txt` lists its checksum. There is no public
 source and `scripts/fetch_data.py` cannot restore it.
 
-`scripts.ijpe.wms_export` reads it; `scripts/ijpe/convert.py` caches the sheets as parquet in `cache/`
-(also ignored):
+`scripts.ijpe.wms_export` reads it; `scripts/ijpe/data.py` caches the sheets as parquet in
+`cache/` (also ignored) and writes the canonical tables and the disruption selections:
 
 ```bash
-uv run --with openpyxl python -m scripts.ijpe.convert
+uv run --with openpyxl python -m scripts.ijpe.data
 ```
 
 The workbook's content is described in `docs/ijpe/data_audit.md`.
 
 `canonical/` holds the export as canonical tables, the only form the
-simulation, the fit and the validations read (`casim.sources.order_stream`,
-`scenarios/ijpe/source.py`, `day_lines`): `orders.csv`, `lines.csv` (the
+simulation, the fit and the report read (`casim.sources.order_stream`,
+`scenarios/ijpe/source.py`, `scripts.ijpe.fit.day_lines`): `orders.csv`, `lines.csv` (the
 replayed cohort with the recorded login, start, end and sheet row),
 `records.csv` (every record of the export), `excluded.csv`, `lists.csv`,
-`templates/S3.csv` and `layout.csv`. They hold order-, line- and login-level
+`templates/` and `layout.csv`. They hold order-, line- and login-level
 data, so they are confidential and ignored like the export;
-`python -m scripts.ijpe.canonical` writes them from the cache. Only that
+`python -m scripts.ijpe.data` writes them from the cache. Only that
 script and the data audit (`scripts/ijpe/audit.py`) read the workbook.
 
 `layout.csv` is the warehouse's grid layout, a copy of the tracked
@@ -32,8 +32,9 @@ script and the data audit (`scripts/ijpe/audit.py`) read the workbook.
 
 `non_picking/<day>.json` holds the fit of breaks, tour setup and line time for
 each study day on the other five days, written by
-`python -m scripts.ijpe.fit_non_picking` from the canonical tables, and
-`week.json` the fit on all six days for `scenarios/ijpe_week`. It holds samples
+`python -m scripts.ijpe.fit` from the canonical tables, and `week.json` the fit
+on all six days (`non_picking_without_first_lines/`: the same without an
+order's first-line samples, `--without-first-lines`). It holds samples
 taken from the export at picker-day and line level, so it is confidential and
 ignored like the export; rerun the script to restore it.
 
@@ -42,3 +43,7 @@ width and height in mm and weight in kg of one package for each article of the
 export (1,260 rows). It is confidential like the export, placed here by the user
 under this name, and listed in `SHA256SUMS.txt`. What it shows about the
 export's units is in `docs/ijpe/scenarios.md`, Section B.
+
+`Kapazität_Volumen.xlsx` is the partner's workbook of the warehouse's capacity and
+volume per day (confidential, listed in `SHA256SUMS.txt`); what it shows is in
+`docs/ijpe/scenarios.md`.

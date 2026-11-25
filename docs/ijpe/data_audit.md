@@ -5,7 +5,7 @@ any of it is modelled. This document holds aggregates only. The tables are
 written by
 
 ```bash
-uv run --with openpyxl python -m scripts.ijpe.convert   # once: workbook -> parquet
+uv run --with openpyxl python -m scripts.ijpe.data      # once: workbook -> parquet, tables
 python -m scripts.ijpe.audit                           # tables -> scenarios/ijpe/outputs/audit/
 ```
 

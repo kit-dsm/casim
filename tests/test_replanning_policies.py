@@ -115,7 +115,7 @@ def test_append_only_keeps_every_committed_tour(tmp_path):
 
 
 def test_append_only_commits_a_draft_where_it_was_planned(tmp_path):
-    # scenarios/ijpe_week/decisions/append_only.yaml: A and B are committed, C
+    # scenarios/ijpe/decisions/append_only.yaml: A and B are committed, C
     # is a draft behind them (a new order "batch" appended). The append-only
     # scope sees the planned tour but may rebuild nothing, so the decision has
     # no solver and only commits: C joins the queue after B at its planned

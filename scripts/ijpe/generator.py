@@ -1,42 +1,30 @@
 """Fit an order generator on the canonical IJPE tables and generate weeks.
 
 The partner allows a generated or fitted order stream to be published, not
-the recorded one (plan, P5 release). Four generators are fitted on
-``scenarios/ijpe/data/canonical`` and write the same canonical format, so a
-generated week runs as ``source.tables`` of ``scenarios/ijpe_week``:
+the recorded one (plan, P5 release). The generator is fitted on
+``scenarios/ijpe/data/canonical`` and writes the same canonical format, so a
+generated week runs as ``source.tables`` of ``scenarios/ijpe``.
 
-- ``G0``, the logic of the submitted generator (``generate_profile`` and
-  ``generate_n_orders``): per day the recorded number of orders; per order a
-  line count from the empirical distribution, articles by pick frequency over
-  the whole area without replacement, a quantity from the article's recorded
-  quantities. The submitted generator had no stores; here each order draws a
-  store by frequency.
-- ``G1``, zone-aware: an order is a zone order of a store-day. Per day the
-  recorded number of store-days, stores drawn by frequency without
-  replacement; per store-day the set of zones it orders from (its pattern) by
-  frequency; per zone order a line count from that zone's distribution and
-  articles by pick frequency within the zone.
-- ``G2``, ``G1`` fitted per day: the store-day patterns and the zone order
-  sizes of each day, so each day's load matches the recorded day; a zone
-  order draws only articles stored in the zone's aisles.
-- ``G3``, ``G2`` with stores and articles as in the data: each store-day is a
-  profile (its zone orders and their line counts) resampled from the same
-  day, the draw whose total lines come closest to the recorded day; a zone
-  order includes each article with a probability proportional to its share of
-  the zone's lines (systematic sampling), so article frequencies match; each
-  line takes a quantile of its article's recorded quantities through a normal
-  score with a per-store effect (one fitted share of variance between stores),
-  so stores that order large quantities do so on every line and day.
+An order is a zone order of a store-day. Each store-day is a profile (its zone
+orders and their line counts) resampled from the same day, the draw whose
+total lines come closest to the recorded day; stores are drawn by frequency
+without replacement. A zone order includes each article stored in the zone's
+aisles with a probability proportional to its share of the zone's lines
+(systematic sampling), so article frequencies match; each line takes a
+quantile of its article's recorded quantities through a normal score with a
+per-store effect (one fitted share of variance between stores), so stores that
+order large quantities do so on every line and day. (Generator G3 of the
+revision; G0 to G2, simpler variants, are in the archive.)
 
 Zones are found in the data: the two most frequent disjoint sets of aisles
 that orders cover; every aisle belongs to the zone whose set holds it, and an
 order to the zone with most of its lines. Articles keep their pick position;
 article, store and order identifiers are new. Generated tables go to
-``scenarios/ijpe/data/generated/<generator>_<seed>/`` (ignored with the
-confidential data until the partner approves a release); only aggregates are
-printed.
+``scenarios/ijpe/data/generated/G3_<seed>/`` (ignored with the confidential data
+until the partner approves a release); only aggregates are printed.
+``scripts/ijpe/data.py`` draws Scenario 3's new store order with ``zone_order``.
 
-    python -m scripts.ijpe.order_generator --seeds 0 1 2
+    python -m scripts.ijpe.generator --seeds 0 1 2
 """
 
 from __future__ import annotations
@@ -50,9 +38,9 @@ from statistics import NormalDist
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[2]
-CANONICAL = ROOT / "scenarios" / "ijpe" / "data" / "canonical"
-OUT = ROOT / "scenarios" / "ijpe" / "data" / "generated"
+from scripts.ijpe import CANONICAL, DATA
+
+OUT = DATA / "generated"
 RELEASE = "05:30"
 NORMAL = NormalDist()
 DRAWS = 200  # store-day profile samples per day; the one closest to the day's lines is kept
@@ -93,29 +81,11 @@ def fit(orders: pd.DataFrame, lines: pd.DataFrame) -> dict:
     order_zone = lines.groupby("order_id")["zone"].agg(lambda s: s.value_counts().idxmax())
     lines["order_zone"] = lines["order_id"].map(order_zone)
     articles = lines.groupby("article").agg(x=("x", "first"), y=("y", "first"), picks=("x", "size"))
-    store_days = orders.assign(zone=orders["order_id"].map(order_zone)).groupby(["day", "customer"])
     return {
         "days": sorted(orders["day"].unique()),
-        "orders_per_day": orders.groupby("day").size().to_dict(),
         "store_days_per_day": orders.groupby("day")["customer"].nunique().to_dict(),
         "store_freq": orders["customer"].value_counts(normalize=True),
         "articles": articles,
-        "quantities": lines.groupby("article")["quantity"].apply(np.array).to_dict(),
-        "lines_per_order": lines.groupby("order_id").size().to_numpy(),
-        "zone_lines_per_order": {
-            z: lines[lines["order_zone"] == z].groupby("order_id").size().to_numpy()
-            for z in sorted(set(order_zone))},
-        "zone_articles": {
-            z: lines[lines["order_zone"] == z]["article"].value_counts()
-            for z in sorted(set(order_zone))},
-        "patterns": store_days["zone"].agg(lambda s: tuple(sorted(s))).value_counts(normalize=True),
-        "day_patterns": {
-            day: group.groupby("customer")["zone"].agg(lambda s: tuple(sorted(s)))
-            .value_counts(normalize=True)
-            for day, group in orders.assign(zone=orders["order_id"].map(order_zone)).groupby("day")},
-        "day_zone_lines_per_order": {
-            (day, z): group.groupby("order_id").size().to_numpy()
-            for (day, z), group in lines.groupby(["day", "order_zone"])},
         "zone_pool": {
             z: lines[lines["zone"] == z]["article"].value_counts() for z in sorted(set(zones.values()))},
         "day_profiles": {
@@ -176,62 +146,27 @@ def zone_order(cal: dict, rng, zone, n_lines: int, effect: float) -> list[tuple]
     return rows
 
 
-def _articles(rng, popularity: pd.Series, n: int) -> np.ndarray:
-    probs = popularity.to_numpy(float) / popularity.sum()
-    n = min(n, len(probs))
-    return popularity.index.to_numpy()[rng.choice(len(probs), size=n, replace=False, p=probs)]
-
-
-def generate(cal: dict, generator: str, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+def generate(cal: dict, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
     rng = np.random.default_rng(seed)
     stores = cal["store_freq"]
     store_name = {s: f"S{i:03d}" for i, s in enumerate(stores.index, 1)}
     popularity = cal["articles"]["picks"]
-    position = dict(zip(cal["articles"].index, zip(cal["articles"]["x"], cal["articles"]["y"])))
     order_rows, line_rows = [], []
-
-    def add_order(day, store, n_lines, pool):
-        order_id = 9_000_000 + len(order_rows)  # the source reads integer order ids
-        order_rows.append((order_id, day, f"{day} {RELEASE}", store_name[store]))
-        for article in _articles(rng, pool, n_lines):
-            quantity = int(rng.choice(cal["quantities"][article]))
-            line_rows.append((order_id, article, quantity, *position[article],
-                              quantity * cal["unit_volume"].get(article, 0.0)))
-
     store_effect = {}
-
-    def g3_order(day, store, zone, n_lines):
-        order_id = 9_000_000 + len(order_rows)
-        order_rows.append((order_id, day, f"{day} {RELEASE}", store_name[store]))
-        effect = store_effect.setdefault(store, rng.normal(0.0, np.sqrt(cal["store_share"])))
-        line_rows.extend((order_id, *row) for row in zone_order(cal, rng, zone, n_lines, effect))
-
     for day in cal["days"]:
-        if generator == "G3":
-            profiles, target = cal["day_profiles"][day], cal["day_lines"][day]
-            m = cal["store_days_per_day"][day]
-            draws = [rng.integers(len(profiles), size=m) for _ in range(DRAWS)]
-            totals = [sum(n for i in d for _, n in profiles[i]) for d in draws]
-            chosen = draws[int(np.argmin(np.abs(np.array(totals) - target)))]
-            present = rng.choice(stores.index, size=m, replace=False, p=stores.to_numpy())
-            for store, i in zip(present, chosen):
-                for zone, n_lines in profiles[i]:
-                    g3_order(day, store, zone, int(n_lines))
-            continue
-        if generator == "G0":
-            for store in rng.choice(stores.index, size=cal["orders_per_day"][day], p=stores.to_numpy()):
-                add_order(day, store, int(rng.choice(cal["lines_per_order"])), popularity)
-            continue
-        present = rng.choice(stores.index, size=cal["store_days_per_day"][day], replace=False,
-                             p=stores.to_numpy())
-        patterns = cal["patterns"] if generator == "G1" else cal["day_patterns"][day]
-        for store in present:
-            for zone in patterns.index[rng.choice(len(patterns), p=patterns.to_numpy())]:
-                if generator == "G1":
-                    sizes, pool = cal["zone_lines_per_order"][zone], cal["zone_articles"][zone]
-                else:
-                    sizes, pool = cal["day_zone_lines_per_order"][day, zone], cal["zone_pool"][zone]
-                add_order(day, store, int(rng.choice(sizes)), pool)
+        profiles, target = cal["day_profiles"][day], cal["day_lines"][day]
+        m = cal["store_days_per_day"][day]
+        draws = [rng.integers(len(profiles), size=m) for _ in range(DRAWS)]
+        totals = [sum(n for i in d for _, n in profiles[i]) for d in draws]
+        chosen = draws[int(np.argmin(np.abs(np.array(totals) - target)))]
+        present = rng.choice(stores.index, size=m, replace=False, p=stores.to_numpy())
+        for store, i in zip(present, chosen):
+            for zone, n_lines in profiles[i]:
+                order_id = 9_000_000 + len(order_rows)  # the source reads integer order ids
+                order_rows.append((order_id, day, f"{day} {RELEASE}", store_name[store]))
+                effect = store_effect.setdefault(store, rng.normal(0.0, np.sqrt(cal["store_share"])))
+                line_rows.extend((order_id, *row)
+                                 for row in zone_order(cal, rng, zone, int(n_lines), effect))
     orders = pd.DataFrame(order_rows, columns=["order_id", "day", "release", "customer"])
     lines = pd.DataFrame(line_rows, columns=["order_id", "article", "quantity", "x", "y", "volume"])
     # New integer article ids by pick frequency (the source reads integers).
@@ -284,13 +219,12 @@ def main(seeds: list[int]) -> None:
     orders, lines = load()
     cal = fit(orders, lines)
     table = {"recorded": statistics(orders, lines.drop(columns=["day", "customer"]))}
-    for generator in ("G0", "G1", "G2", "G3"):
-        rows = []
-        for seed in seeds:
-            g_orders, g_lines = generate(cal, generator, seed)
-            write(g_orders, g_lines, f"{generator}_{seed}")
-            rows.append(statistics(g_orders, g_lines))
-        table[f"{generator} (mean of {len(seeds)})"] = pd.DataFrame(rows).mean()
+    rows = []
+    for seed in seeds:
+        g_orders, g_lines = generate(cal, seed)
+        write(g_orders, g_lines, f"G3_{seed}")
+        rows.append(statistics(g_orders, g_lines))
+    table[f"G3 (mean of {len(seeds)})"] = pd.DataFrame(rows).mean()
     print(pd.DataFrame(table).to_string(float_format=lambda v: f"{v:,.2f}"))
 
 

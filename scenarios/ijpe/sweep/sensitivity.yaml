@@ -1,0 +1,18 @@
+# Sensitivity of Part II (docs/ijpe/plan.md, P4.5; report: python -m
+# scripts.ijpe.report part2): walk speed and realized line time at -10 % and
+# +10 %, two pickers fewer per day, deadlines at the departure itself; the
+# undisturbed week and Scenario 2 at both volumes, EDD pull and re-plan
+# unstarted. The main setting is part of sweep part2.
+setting:
+  speed_minus10: {source.pickers.speed: 2075.4}
+  speed_plus10: {source.pickers.speed: 2536.6}
+  line_minus10: {source.times.line_scale: 0.9}
+  line_plus10: {source.times.line_scale: 1.1}
+  staff_minus2: {source.roster.pickers: [19, 15, 14, 17, 13, 5]}
+  no_staging: {source.due_dates.staging_minutes: 0}
+scenario:
+  base: {}
+  S2: {variants: scenario2}
+  S2_severe: {variants: scenario2_severe}
+decisions: [edd, submitted]
+source.times.seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]

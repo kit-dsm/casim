@@ -49,9 +49,8 @@ by construction. The high Friday late share remains visible. None of these
 figures claims that the warehouse missed real departures; actual departures
 were not supplied.
 
-Both IJPE scenarios put these deadlines on the orders (`scenarios/ijpe` always,
-`scenarios/ijpe_week` through `source.due_dates`, where `profile: bucket` is the
-submitted hourly rule for comparison). Keep the schedule and store assignment identical in all policy and
+`scenarios/ijpe` puts these deadlines on the orders through `source.due_dates`, where
+`profile: bucket` is the submitted hourly rule for comparison. Keep the schedule and store assignment identical in all policy and
 disruption runs so that changes in service have a common reference.
 
 ## Is there a stable store schedule in the data?
@@ -84,7 +83,7 @@ whether it follows the tour plan is a question for the partner.
 Reviewer 2 asks for the sensitivity of the results to the due-time definition,
 derived from staging and departure. The hash plan stays the main rule, and its
 tightness is varied with `source.due_dates.profile` in
-`scenarios/ijpe_week/scenario.yaml`. Both profiles order the stores the same
+`scenarios/ijpe/scenario.yaml`. Both profiles order the stores the same
 way (the hash read as a number in [0, 1)), cut them at other points, and keep
 the 30 minutes of staging.
 

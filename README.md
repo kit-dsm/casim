@@ -49,8 +49,9 @@ python -m casim catalog
   `facts/picks.csv` and, with a `reference.csv`, `comparison.csv`. `--audit` checks the plan and the
   resources after every timestamp and writes `audit.json`. Overrides use Hydra syntax
   (`decisions=order_window`, `source.filepath=29s-40-30-0.txt`).
-- Sweeps: a scenario's `sweep/` files list values to combine; `run ... +sweep=<name>` runs every
-  combination into its own output directory.
+- Sweeps: a scenario's `sweep/` files list values and named cases to combine; `run ... sweep=<name>`
+  runs every combination into `outputs/<name>/<run>/`, in parallel with `--workers N`, and
+  `--resume` skips the finished runs.
 - `check --all` checks the structure and every configuration of every scenario; `check
   <scenario_dir>` prints the decisions as CASIM resolves them, with the pipelines and the
   algorithm cards it excludes and why.
@@ -69,8 +70,7 @@ python -m casim catalog
 | [henn2012](scenarios/henn2012/README.md) | Henn's (2012) online batching experiments (benchmark L2) |
 | [oobp](scenarios/oobp/README.md) | The online order batching benchmark of Gil-Borrás et al. (2020) (benchmark L3) |
 | [recorded_replay](scenarios/recorded_replay/README.md) | A recorded picking day small enough to derive by hand; verifies the replay the IJPE day uses |
-| [ijpe](scenarios/ijpe/README.md) | One recorded IJPE day with the fitted time model: fit and validation (`docs/ijpe/`) |
-| [ijpe_week](scenarios/ijpe_week/README.md) | The IJPE week as one order stream: the experiments of the revision |
+| [ijpe](scenarios/ijpe/README.md) | The recorded IJPE week with the fitted time model: validation and experiments of the revision (`docs/ijpe/`) |
 
 ## Documentation
 

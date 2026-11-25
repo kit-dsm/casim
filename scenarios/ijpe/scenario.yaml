@@ -1,26 +1,44 @@
 defaults:
   - _self_
-  - data_card: ijpe_replay
-  - decisions: pull
+  - data_card: ijpe
+  - decisions: edd
   - cosy_repo: recorded_tours_edd_ushape
   - optional sweep: null
   - optional variants: null
 
-# One historic picking day with the fitted time model (docs/ijpe/validation_section.md):
-# one tour per recorded order, U-shape routing, EDD assignment as a pull on the
-# synthetic dispatch deadlines, recorded presence, breaks drawn and line and setup
-# times realized from the day's fit on the other five days.
+# The IJPE case (docs/ijpe/plan.md): the recorded orders of the six study days
+# (the canonical tables of data/) are released at 05:30 of their day; an order
+# still open at a shift's end waits for the next. source.py adds the roster, due
+# dates, process times and the disruptions that variants add. One day alone:
+# source.days=2026-04-14.
 name: ijpe
+# One travel event per leg to the next pick node instead of one per graph
+# edge: the same tours, picks and KPIs with about 0.2 instead of 1.5 million
+# events (tests/test_travel_granularity.py). travel=edge restores edge travel.
+travel: pick
 source:
   name: local
-  day: "2026-04-13"
-  shift_start_s: 19800.0       # 05:30
-  pause_threshold_s: 300.0     # recorded gaps between tours: only for the roster the fit reads
-  speed: 2306.0                # mm/s
-  time_per_pick: 16.26         # s per line, the walk of the fit's replay; planning uses the fit
-  tour_setup_time: 215.0       # s, a picker's first setup of the day
-  setup_in_gap: true           # the setup lies in the recorded gap before a tour
-  stops_in_tours: true
-  presence: recorded           # recorded: arrive at the first tour, leave after the last line; arrival: never leave
-  seed: 0                      # replication seed of the realized times and breaks
-  fit: null                    # another fit file, e.g. non_picking/week.json (default: the day's held-out fit)
+  days: ${source.roster.days}           # the simulated days: all, one date, or a list
+  tables: canonical                     # scripts/ijpe/data.py writes them
+  pickers: {count: 30, speed: 2306.0}   # mm/s; the time model comes from the fit
+  roster:
+    days: ["2026-04-11", "2026-04-13", "2026-04-14", "2026-04-15", "2026-04-16", "2026-04-17"]
+    shift: ["05:30", "14:30"]
+    pickers: [21, 17, 16, 19, 15, 7]    # the logins with work in aisles 1 to 8 (L); the partner's
+                                        # login-days are 25, 17, 19, 20, 18, 7 (P, a sensitivity)
+    breaks: [["08:30", "09:00"], ["11:30", "12:00"]]   # two 30-minute breaks; the times are assumed
+  due_dates:                            # synthetic dispatch plan, docs/ijpe/departure_fallback.md
+    hours: [10, 12, 14, 16]             # truck departures; an order is due staging_minutes earlier
+    staging_minutes: 30
+    attribute: customer
+    profile: loose                      # sensitivity: central; bucket = the submitted hourly rule
+    # Share of stores per departure: the same order of stores, cut elsewhere.
+    # loose: equally likely slots (the submitted spacing); central: the area's
+    # recorded orders done by 09:30, 11:30, 13:30 and later.
+    profiles: {loose: null, central: [0.39, 0.26, 0.20, 0.15]}
+  times:                                # scripts/ijpe/fit.py
+    fit: non_picking/week.json          # fitted on all six days; non_picking: each day's held-out fit
+    seed: 0
+    first_setup_s: 215.0
+    line_scale: 1.0                     # sensitivity: realized line times x scale, planning unchanged
+  disruptions: {}                       # variants add them (source.py)

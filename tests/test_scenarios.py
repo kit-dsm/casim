@@ -24,7 +24,7 @@ def _tracked_scenarios() -> set[str]:
 # Scenarios on confidential data run for minutes and only on the user's
 # machine; their runs are checked by the baseline tier (scripts/baseline.py,
 # DATA_DEPENDENT), not here.
-DATA_DEPENDENT = {"ijpe", "ijpe_week"}
+DATA_DEPENDENT = {"ijpe"}
 PORTED = sorted(_tracked_scenarios() - NOT_PORTED - DATA_DEPENDENT)
 
 

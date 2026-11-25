@@ -4,11 +4,11 @@
 # they arrive at 06:30 and are due at 09:30; Thursday has them no more.
 # The week releases orders on their own day; whether the warehouse already
 # picks next-day volume ahead is not in the export.
-# Full volume: source.disruptions.scenario4.orders.list=S4_v5_fixed.
+# Severe volume: scenario4_severe.
 source:
   disruptions:
     scenario4:
       type: order_move
       orders: {list: S4_v1_fixed, day: "2026-04-16"}
       at: "2026-04-15 06:30"
-      due: "2026-04-15 09:30"
+      departure: "2026-04-15 10:00"

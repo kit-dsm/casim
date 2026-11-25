@@ -1,0 +1,10 @@
+# Held-out execution-time validation (docs/ijpe/validation_section.md, Section 1;
+# report: python -m scripts.ijpe.report validation). Each study day alone, with
+# the fit on the other five days (non_picking), the same without first-line
+# samples (non_picking_without_first_lines) and the fit on all six days
+# (in-sample reference); 40 replications. The pickers stay until every order is
+# picked; the within-order intervals do not depend on when an order starts.
+source.days: ["2026-04-11", "2026-04-13", "2026-04-14", "2026-04-15", "2026-04-16", "2026-04-17"]
+source.times.fit: [non_picking, non_picking_without_first_lines, non_picking/week.json]
+source.times.seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
+presence: {until_done: {source.roster.shift: ["05:30", "23:59"]}}

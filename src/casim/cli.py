@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 from contextlib import redirect_stdout
+from multiprocessing import get_context
 from io import StringIO
 import json
 from pathlib import Path
@@ -44,6 +46,24 @@ def catalog() -> dict:
     }
 
 
+def _sweep_run(task: tuple[Path, list[str], Path, bool]) -> str:
+    """One run of a sweep; a failed run is a result of the sweep, the others still run."""
+    scenario_dir, overrides, output_dir, audit = task
+    cfg = compose_scenario(scenario_dir, overrides, output_dir)
+    cfg.experiment.audit = audit
+    try:
+        result = run(cfg)
+    except ValueError as error:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        (output_dir / "error.txt").write_text(str(error), encoding="utf-8")
+        message = f"failed: {output_dir}: {error}"
+    else:
+        message = (f"outputs: {result.output_dir}; trace digest {result.trace_digest} "
+                   f"({result.event_count} events)")
+    print(message, flush=True)
+    return message
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="casim")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -54,6 +74,10 @@ def main(argv: list[str] | None = None) -> int:
     run_parser.add_argument("overrides", nargs="*")
     run_parser.add_argument("--audit", action="store_true")
     run_parser.add_argument("--output-dir", type=Path)
+    run_parser.add_argument("--workers", type=int, default=1,
+                            help="a sweep's runs in this many processes")
+    run_parser.add_argument("--resume", action="store_true",
+                            help="skip the sweep's runs whose outputs are complete")
     check = commands.add_parser("check")
     check.add_argument("config_dir", type=Path, nargs="?", default=Path("."),
                        help="a scenario directory, or a legacy config directory")
@@ -79,25 +103,21 @@ def main(argv: list[str] | None = None) -> int:
             print(f"outputs: {result.output_dir}; trace digest {result.trace_digest} "
                   f"({result.event_count} events)")
             return 0
-        failures = 0
-        for combination in combinations:
-            output_dir = Path(base.experiment.output_dir) / ",".join(
-                item.replace("/", "_") for item in combination)
-            cfg = compose_scenario(args.scenario_dir, [*args.overrides, *combination],
-                                   output_dir)
-            cfg.experiment.audit = args.audit
-            # A failed combination is a result of the sweep; the others still run.
-            try:
-                result = run(cfg)
-            except ValueError as error:
-                failures += 1
-                output_dir.mkdir(parents=True, exist_ok=True)
-                (output_dir / "error.txt").write_text(str(error), encoding="utf-8")
-                print(f"failed: {output_dir}: {error}")
-                continue
-            print(f"outputs: {result.output_dir}; trace digest {result.trace_digest} "
-                  f"({result.event_count} events)")
-        print(f"{len(combinations) - failures} of {len(combinations)} runs completed")
+        # Without --output-dir a sweep writes to outputs/<sweep file>/<run name>/.
+        root = (args.output_dir or args.scenario_dir / "outputs" / base.choices.sweep).resolve()
+        tasks = [(args.scenario_dir, [*args.overrides, *overrides], root / name, args.audit)
+                 for name, overrides in combinations
+                 if not (args.resume and (root / name / "service.json").exists())]
+        skipped = len(combinations) - len(tasks)
+        if args.workers > 1:
+            with ProcessPoolExecutor(args.workers, mp_context=get_context("spawn"),
+                                     max_tasks_per_child=1) as pool:
+                messages = [*pool.map(_sweep_run, tasks)]
+        else:
+            messages = [_sweep_run(task) for task in tasks]
+        failures = sum(message.startswith("failed") for message in messages)
+        print(f"{len(tasks) - failures} of {len(tasks)} runs completed"
+              + (f"; {skipped} already done" if skipped else ""))
         return 1 if failures else 0
     if args.check_all:
         findings = check_all(Path.cwd())

@@ -37,7 +37,7 @@ yields the events its format defines, and a case that needs more (a roster, a du
 disruptions) writes them in its `source.py`, usually wrapping a library source such as
 `order_stream`. Its parameters live under `source` in `scenario.yaml`, so a variant changes a
 disruption or a roster by overriding them, for example `source.disruptions.scenario2.at=...`.
-`scenarios/ijpe_week/source.py` is an example. A helper for such events moves into
+`scenarios/ijpe/source.py` is an example. A helper for such events moves into
 `casim.sources` only when a second scenario needs it.
 
 ## Writing a new scenario
@@ -64,6 +64,26 @@ Overrides use Hydra syntax: `decisions=order_window` picks another file of a gro
 `source.filepath=29s-40-30-0.txt` sets a value, `variants=albareda` applies a variant, and
 `sweep=<file>` runs every combination of a sweep file. Without `--output-dir`, outputs go to
 `scenarios/<name>/outputs/run/` (ignored by git). The outputs are listed in `docs/concepts.md`.
+
+A sweep file maps an override key to a value (set in every run) or a list of values (an
+axis), and a name to a mapping of named cases, each a set of overrides applied together
+(an axis whose cases need not differ in one key):
+
+```yaml
+# scenarios/ijpe/sweep/throughput.yaml
+staffing:
+  L: {}
+  P: {source.roster.pickers: [25, 17, 19, 20, 18, 7]}
+source.days: ["2026-04-11", "2026-04-13"]
+source.times.seed: [0, 1, 2]
+```
+
+The runs are the product of the axes. Each run writes to
+`scenarios/<name>/outputs/<sweep>/<run>/` (or under `--output-dir`), where the run's name joins
+`axis=value` for every axis with more than one entry, by the key's last part
+(`staffing=P,days=2026-04-13,seed=2`). `--workers N` runs N at a time, each in its own process;
+`--resume` skips the runs whose outputs are complete. A failed run writes `error.txt` and the
+others still run.
 
 `casim check --all` checks every tracked scenario: the required and allowed files, the five
 groups, the source (a library source by name, or a `source.py` with `ScenarioSource`), that no
@@ -235,8 +255,7 @@ Every further column is a selector, a dotted key of the configuration (for examp
 | `henn2012` | Henn's (2012) online batching experiments (benchmark L2) |
 | `oobp` | The online order batching benchmark of Gil-Borrás et al. (2020) (benchmark L3) |
 | `recorded_replay` | A recorded picking day small enough to derive by hand; verifies `casim.sources.recorded` |
-| `ijpe` | One recorded IJPE day with the fitted time model: fit and validation |
-| `ijpe_week` | The IJPE week as one order stream: the experiments of the revision |
+| `ijpe` | The recorded IJPE week with the fitted time model: validation and experiments of the revision |
 
 `walk_or_wait`, `analytic_waiting` and `henn_waiting` are also the fixtures of the core's tests.
 The submitted IJPE model is the tag `ijpe-2026`; `main` reproduces its results.

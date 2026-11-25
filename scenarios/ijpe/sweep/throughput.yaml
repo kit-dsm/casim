@@ -1,0 +1,9 @@
+# System-level throughput check (docs/ijpe/validation_section.md, Section 2;
+# report: python -m scripts.ijpe.report validation). Each study day alone from an
+# empty warehouse, EDD pull, staffing L (primary) and P (the partner's
+# login-days, a sensitivity), seeds paired across staffings.
+staffing:
+  L: {}
+  P: {source.roster.pickers: [25, 17, 19, 20, 18, 7]}
+source.days: ["2026-04-11", "2026-04-13", "2026-04-14", "2026-04-15", "2026-04-16", "2026-04-17"]
+source.times.seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]

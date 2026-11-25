@@ -18,7 +18,9 @@ one data set):
 Further columns of ``lines.csv`` (for example the recorded picker and times
 of a replay) are left to whoever needs them.
 
-Time is seconds from midnight of ``epoch``. Each order arrives at its release
+Time is seconds from midnight of ``epoch``. With ``days`` only the orders
+released on those dates are streamed, as if the tables held no others. Each
+order arrives at its release
 (``OrderArrival``); the stream closes with the last release. The initial
 state holds layout, storage (every article at the nodes its lines name),
 articles and ``pickers`` identical pickers, and no order: nothing is known
@@ -56,6 +58,10 @@ def seconds(epoch: pd.Timestamp, when) -> float:
     return (pd.Timestamp(when) - epoch).total_seconds()
 
 
+def _seconds(value) -> float | None:
+    return None if value is None else float(value)
+
+
 def read_lines(path: Path) -> pd.DataFrame:
     frame = pd.read_csv(path)
     missing = [c for c in LINE_COLUMNS if c != "order_id" and c not in frame.columns]
@@ -68,10 +74,10 @@ class OrderStreamSource:
     """Orders from ``orders.csv`` and ``lines.csv``, released at their time."""
 
     def __init__(self, data_dir: Path, *, epoch: str, pickers: Mapping, tables: str = ".",
-                 layout: str = "layout.csv"):
-        """``pickers``: ``count``, ``speed`` (layout units per second),
+                 layout: str = "layout.csv", days: list[str] | None = None):
+        """``pickers``: ``count``, ``speed`` (layout units per second), and optionally
         ``time_per_pick`` and ``tour_setup_time`` (seconds; the pickers' time model,
-        which a scenario's source may replace)."""
+        left unset for a scenario's source that sets its own)."""
         self.data_dir = (Path(data_dir) / tables).resolve()
         self.epoch = pd.Timestamp(epoch)
         self.layout, _ = GridLayout().build(self.data_dir / layout)
@@ -86,6 +92,10 @@ class OrderStreamSource:
         unknown = set(lines["order_id"]) - set(orders["order_id"])
         if unknown:
             raise ValueError(f"lines.csv names {len(unknown)} orders not in orders.csv")
+        if days is not None:
+            released = pd.to_datetime(orders["release"]).dt.strftime("%Y-%m-%d")
+            orders = orders[released.isin([str(day) for day in days])]
+            lines = lines[lines["order_id"].isin(orders["order_id"])]
         attributes = [c for c in orders.columns if c not in (*ORDER_COLUMNS, "due")]
         self.order_attributes = {int(row.order_id): {c: getattr(row, c) for c in attributes}
                                  for row in orders.itertuples()}
@@ -119,8 +129,8 @@ class OrderStreamSource:
                         n_boxes=1, box_can_mix_orders=False)
         pickers = [ManualPicker(
             id=picker, tpe=ResourceType.HUMAN, capacity=1, speed=float(spec["speed"]),
-            time_per_pick=float(spec["time_per_pick"]),
-            tour_setup_time=float(spec["tour_setup_time"]), pick_cart=cart,
+            time_per_pick=_seconds(spec.get("time_per_pick")),
+            tour_setup_time=_seconds(spec.get("tour_setup_time")), pick_cart=cart,
             available=True, occupied=False, current_location=self.layout.layout_network.start_node)
             for picker in range(int(spec["count"]))]
         plan = RecordedPickingPlan(tours=tuple(

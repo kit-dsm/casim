@@ -2,12 +2,12 @@
 
 For each study day, fits on the other five days (leave one day out) what the
 recorded days show of three parts, each measured on a picker's time without
-any WMS record, and writes the fit to ``scenarios/ijpe/data/non_picking/<day>.json``
-(confidential, not committed). ``scenarios/ijpe`` reads it; the
-source realizes the times of a run from it (``casim.domain_objects.process_truth``).
+any WMS record, and writes the fit to ``scenarios/ijpe/data/non_picking/<day>.json``,
+and the fit on all six days to ``week.json`` (confidential, not committed).
+``scenarios/ijpe`` realizes the times of a run from it
+(``casim.domain_objects.process_truth``).
 
-- breaks, tied to the clock: per break window (``BREAK_WINDOWS`` of the
-  source), a picker's longest spell without a record that starts in the
+- breaks, tied to the clock: per break window (``BREAK_WINDOWS``), a picker's longest spell without a record that starts in the
   window and lasts at least ``BREAK_MIN_S`` is its break: a gap between tours,
   a gap inside a tour, or a line that long. Written: per window the share of
   present picker-days that took it and the (start, duration) of each break;
@@ -39,10 +39,14 @@ The check (``Observations.own_lines``): every line's time measured on its
 own order's scans alone (its duration plus the time since the order's
 previous line ended, net of the walk), for orders with and without overlap.
 If the overlapping orders were picked by a person of their own, their lines
-look like the others. The source settings (speed, setup, presence) are those of
-``scenarios/ijpe``.
+look like the others.
 
-    python -m scripts.ijpe.fit_non_picking
+A recorded day is replayed with ``casim.sources.recorded`` (``recorded_day``):
+one tour per order at its recorded pick locations, the pickers' presence from
+their records, the walk at the scenario's speed.
+
+    python -m scripts.ijpe.fit
+    python -m scripts.ijpe.fit --without-first-lines   # the first-line sensitivity
 
 Prints aggregates only.
 """
@@ -55,19 +59,25 @@ from bisect import bisect_left
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from omegaconf import OmegaConf
 
-from casim.run import compose_scenario
-from casim.sources.recorded import RecordedReplay, _uncovered
-from scenarios.ijpe.source import (
-    BREAK_MIN_S, BREAK_WINDOWS, CANONICAL, STUDY_DAYS, ScenarioSource,
-)
-from scripts.ijpe import DATA, SCENARIO
+from casim.sources.grid_layout import GridLayout
+from casim.sources.recorded import RecordedReplay, RecordedRow, TimeModel, _uncovered
+from scripts.ijpe import CANONICAL, DATA, STUDY_DAYS
 
 FIT_DIR = DATA / "non_picking"
+# The scheduled breaks around 08:00 and 12:00: a picker's longest spell without a
+# record of at least 10 minutes starting in each window is its break.
+BREAK_WINDOWS = ((7.0 * 3600, 9.5 * 3600), (10.5 * 3600, 13.5 * 3600))
+BREAK_MIN_S = 600.0
+# The replay of a recorded day: the walk at the scenario's speed (mm/s); a recorded gap
+# of at least PAUSE_S between tours is a pause, the setup lies in the gap before a tour;
+# the pickers arrive at 05:30 at the earliest, at the setup of their first tour.
+SPEED, SHIFT_START_S, PAUSE_S, SETUP_S, LINE_S = 2306.0, 19800.0, 300.0, 215.0, 16.26
+TEXT = {"order_id": str, "picker": str, "customer": str, "day": str, "list": str}
 
 Interval = tuple[float, float]               # (start, end) in seconds
 QUANTITY_BOUNDS = (6, 12, 24)                # classes: <= 6, 7-12, 13-24, > 24 packages
@@ -76,6 +86,57 @@ MIN_ORDER_LINES = 10                         # line samples of an order that est
 
 def quantity_class(quantity: float, bounds: Sequence[int] = QUANTITY_BOUNDS) -> int:
     return bisect_left(bounds, quantity)
+
+
+def day_lines(day: str, tables: Path = CANONICAL) -> tuple[pd.DataFrame, dict[str, int]]:
+    """The recorded lines of the cohort picked on ``day``, and what the cohort
+    leaves out that day (``excluded.csv``).
+
+    Columns: ``order``, ``article``, ``quantity``, ``node`` (pick node), ``picker``
+    (login), ``start``, ``end`` (timestamps), ``row`` (sheet row), ``customer``.
+    """
+    orders = pd.read_csv(tables / "orders.csv", dtype=TEXT)
+    orders = orders[orders["day"] == str(day)]
+    lines = pd.read_csv(tables / "lines.csv", dtype=TEXT)
+    lines = lines.merge(orders[["order_id", "customer"]], on="order_id", how="inner")
+    frame = pd.DataFrame({
+        "order": lines["order_id"].to_numpy(), "article": lines["article"].astype("int64").to_numpy(),
+        "quantity": lines["quantity"].astype("int64").to_numpy(),
+        "node": list(zip(lines["x"].astype(float), lines["y"].astype(float))),
+        "picker": lines["picker"].to_numpy(), "start": pd.to_datetime(lines["start"]).to_numpy(),
+        "end": pd.to_datetime(lines["end"]).to_numpy(), "row": lines["row"].astype("int64").to_numpy(),
+        "customer": lines["customer"].to_numpy()}, index=lines["row"].astype("int64").to_numpy())
+    excluded = pd.read_csv(tables / "excluded.csv", dtype={"day": str})
+    excluded = excluded[excluded["day"] == str(day)]
+    return frame, {item: int(count) for item, count in zip(excluded["item"], excluded["count"])}
+
+
+@dataclass
+class RecordedDay:
+    """A recorded day replayed: the tours and presence of its pickers, numbered in
+    the order of their first line (``picker_ids``), and the export rows it keeps."""
+
+    day: str
+    replay: RecordedReplay
+    picker_ids: dict[str, int]
+    rows_kept: tuple[int, ...]
+
+
+def recorded_day(day: str) -> RecordedDay:
+    layout, _ = GridLayout().build(CANONICAL / "layout.csv")
+    lines, _ = day_lines(day)
+    midnight = pd.Timestamp(day)
+    lines = lines.sort_values(["start", "row"])
+    picker_ids = {picker: index for index, picker in enumerate(lines["picker"].unique())}
+    rows = [RecordedRow(picker=picker_ids[line.picker], order=int(line.order),
+                        article=int(line.article), quantity=int(line.quantity),
+                        node=line.node, start_s=(line.start - midnight).total_seconds(),
+                        end_s=(line.end - midnight).total_seconds())
+            for line in lines.itertuples()]
+    replay = RecordedReplay(rows, layout, TimeModel(SPEED, LINE_S, SETUP_S, None),
+                            shift_start_s=SHIFT_START_S, pause_threshold_s=PAUSE_S,
+                            setup_in_gap=True, presence="recorded", stops_in_tours=True)
+    return RecordedDay(str(day), replay, picker_ids, tuple(lines["row"]))
 
 
 def _merged(intervals: Sequence[Interval]) -> list[Interval]:
@@ -270,7 +331,7 @@ def overlapping_orders(tours: Sequence[Sequence]) -> list[bool]:
             for i, a in enumerate(windows)]
 
 
-def foreign_records(source: ScenarioSource) -> dict[int, list[Interval]]:
+def foreign_records(source: RecordedDay) -> dict[int, list[Interval]]:
     """Per picker of the day, the intervals of its records outside the replayed lines.
 
     Records of the day (by pick date or by start) of the same pickers that
@@ -367,23 +428,14 @@ def fit(days: Sequence[Observations], bounds: Sequence[int] = QUANTITY_BOUNDS) -
             "order_sd": order_sd}
 
 
-def calibrated_source(day: str) -> ScenarioSource:
-    """The recorded day with the source settings of ``scenarios/ijpe``."""
-    settings = OmegaConf.to_container(compose_scenario(SCENARIO, []).source, resolve=True)
-    settings = {key: settings[key] for key in (
-        "shift_start_s", "pause_threshold_s", "speed", "time_per_pick", "tour_setup_time",
-        "setup_in_gap", "stops_in_tours", "presence")}
-    return ScenarioSource(DATA, day=day, **settings)
-
-
 def without_first_lines() -> None:
     """The leave-one-day-out fits without first-line samples, for the held-out test of
-    ``scripts/ijpe/order_holdout.py``; the fits of ``main`` stay as they are."""
+    ``sweep/holdout.yaml``; the fits of ``main`` stay as they are."""
     directory = DATA / "non_picking_without_first_lines"
     directory.mkdir(parents=True, exist_ok=True)
     observed = {}
     for day in STUDY_DAYS:
-        source = calibrated_source(day)
+        source = recorded_day(day)
         observed[day] = observe(source.replay, foreign_records(source), BREAK_WINDOWS,
                                 BREAK_MIN_S, first_lines=False)
         print(f"{day}: first-line samples left out {observed[day].first_lines_left_out}, "
@@ -401,7 +453,7 @@ def main() -> None:
         return
     observed = {}
     for day in STUDY_DAYS:
-        source = calibrated_source(day)
+        source = recorded_day(day)
         observed[day] = observe(source.replay, foreign_records(source), BREAK_WINDOWS, BREAK_MIN_S)
         o = observed[day]
         hours = {k: round(v / 3600, 1) for k, v in o.non_picking_s().items()}
@@ -417,8 +469,7 @@ def main() -> None:
     print("Check, line time on its own order's scans (s), by quantity class and overlap:")
     print(check.round(1).to_string())
     FIT_DIR.mkdir(parents=True, exist_ok=True)
-    # The week (scenarios/ijpe_week) is an experiment, not a validation: one fit
-    # on all six days.
+    # The experiments are not a validation: one fit on all six days.
     week = fit([observed[day] for day in STUDY_DAYS])
     (FIT_DIR / "week.json").write_text(json.dumps(week))
     print(f"fit for the week: setup mean {np.mean(week['setup_s']):.0f} s, line means "

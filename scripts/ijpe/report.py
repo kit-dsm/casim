@@ -1,0 +1,978 @@
+"""Every table and figure of the IJPE revision, from the outputs of ``scenarios/ijpe``'s sweeps.
+
+Runs no simulation. Each part reads the run folders of its sweeps
+(``scenarios/ijpe/outputs/<sweep>/<run>/``, written by ``casim run ... +sweep=<sweep>``)
+and writes CSV tables with aggregates to ``scenarios/ijpe/outputs/report/`` (ignored)
+and figures to ``docs/ijpe/figures/``:
+
+- ``validation`` (docs/ijpe/validation_section.md): the held-out execution-time
+  validation (sweep ``holdout``: Tables 1 and S1, Figures X and S1), the
+  system-level throughput check (sweep ``throughput``: Tables 2 and 3, Figure Y)
+  and the audit of the synthetic dispatch plan against the WMS
+  (docs/ijpe/departure_fallback.md);
+- ``part2`` (plan P4.2, P4.4, P4.5; sweeps ``part2`` and ``sensitivity``):
+  disruptions under five policies, each disrupted run paired with the undisturbed
+  run of the same policy, setting and seed;
+- ``departure`` (plan P4.8; sweep ``departure``): the readiness of Scenario 2's
+  requested group per candidate departure, and a deterministic capacity check.
+
+    python -m scripts.ijpe.report validation|part2|departure|all
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from scipy import stats
+
+from casim.sources.grid_layout import GridLayout
+from scenarios.ijpe.source import store_slot
+from scripts.ijpe import CACHE, CANONICAL, FIGURES, OUTPUTS, STUDY_DAYS
+from scripts.ijpe.fit import BREAK_MIN_S, day_lines
+from scripts.ijpe.wms_export import lines as export_lines
+
+REPORT = OUTPUTS / "report"
+DAY = 86400.0
+DAY_LABEL = {day: pd.Timestamp(day).strftime("%a %d %b") for day in STUDY_DAYS}
+INK, MUTED, GRID, MODEL = "#0b0b0b", "#52514e", "#d9d8d4", "#2a78d6"
+
+
+def runs(sweep: str) -> pd.DataFrame:
+    """One row per completed run of a sweep: the axes of its name, and its folder."""
+    rows = []
+    for path in sorted((OUTPUTS / sweep).iterdir()):
+        if (path / "service.json").exists():
+            rows.append({**dict(part.split("=", 1) for part in path.name.split(",")),
+                         "path": path})
+    frame = pd.DataFrame(rows)
+    if "seed" in frame:
+        frame["seed"] = frame["seed"].astype(int)
+    return frame
+
+
+def _plt():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    plt.rcParams.update({"font.size": 8, "axes.spines.top": False, "axes.spines.right": False,
+                         "savefig.bbox": "tight", "savefig.dpi": 200})
+    return plt
+
+
+def _save(plt, figure, stem: str) -> None:
+    FIGURES.mkdir(parents=True, exist_ok=True)
+    for suffix in ("png", "pdf"):
+        figure.savefig(FIGURES / f"{stem}.{suffix}")
+    plt.close(figure)
+
+
+def _write(table: pd.DataFrame, name: str, **kwargs) -> None:
+    REPORT.mkdir(parents=True, exist_ok=True)
+    table.to_csv(REPORT / f"{name}.csv", **kwargs)
+
+
+# --- Validation, Section 1: held-out execution time ---------------------------------------
+#
+# Metric, the same on both sides: the time from an order's first pick confirmation to its
+# last. WMS: last ENDE_ZEIT minus first ENDE_ZEIT of the order's lines (BEGINN_ZEIT repeats
+# the previous confirmation and is not a physical start). CASIM: last minus first pick_end
+# of the order (facts/picks.csv). Both exclude the tour setup, the walk to the first line
+# and the first line's own time; a CASIM tour holds one order and is never interrupted.
+#
+# Eligible orders (from the export): at least two modelled lines and a positive interval;
+# no line with ENDE_ZEIT before BEGINN_ZEIT; no record of the same login, other than the
+# order's own modelled lines, confirmed strictly inside the order's interval. Point
+# prediction: the median of an order's replications; predictive intervals: their 10-90 %
+# and 5-95 % quantiles; every error and coverage is counted per order. ``long_gap`` (a gap
+# of at least BREAK_MIN_S between consecutive confirmations) is read from the WMS record
+# after the fact: a diagnostic split, never a model input.
+
+FITS = {"heldout": "non_picking", "corrected": "non_picking_without_first_lines",
+        "insample": "non_picking_week.json"}
+SIZE_EDGES = (2, 11, 31, 61, np.inf)
+SIZE_LABELS = ("2-10", "11-30", "31-60", "61+")
+
+
+def observed(day: str, export: pd.DataFrame, distance) -> pd.DataFrame:
+    """Per order of the day's cohort: the WMS interval, its lines, eligibility and the
+    recorded walk between consecutive confirmations."""
+    lines, _ = day_lines(day)
+    login = export[export["picker"].isin(set(lines["picker"]))]
+    index = {node: i for i, node in enumerate(distance.index)}
+    matrix = distance.to_numpy()
+    rows = []
+    for order, own in lines.groupby("order"):
+        own = own.sort_values(["end", "row"])
+        first, last = own["end"].min(), own["end"].max()
+        others = login[(login["picker"] == own["picker"].iloc[0])
+                       & ~login["row"].isin(own["row"])]
+        inside = ((others["end"] > first) & (others["end"] < last)).sum()
+        gaps = own["end"].diff().dt.total_seconds().dropna()
+        nodes = list(own["node"])
+        rows.append({
+            "day": day, "order": int(order), "lines": len(own),
+            "wms_s": (last - first).total_seconds(),
+            "reversed": bool((own["end"] < own["start"]).any()),
+            "interleaved": int(inside), "long_gap": bool((gaps >= BREAK_MIN_S).any()),
+            "recorded_walk_m": sum(matrix[index[a], index[b]]
+                                   for a, b in zip(nodes, nodes[1:])) / 1000})
+    frame = pd.DataFrame(rows)
+    frame["eligible"] = ((frame["lines"] >= 2) & (frame["wms_s"] > 0) & ~frame["reversed"]
+                         & (frame["interleaved"] == 0))
+    return frame
+
+
+def simulated(holdout: pd.DataFrame, fit: str, day: str) -> tuple[pd.DataFrame, pd.Series]:
+    """Per order and seed the CASIM interval, and per order its U-shape walk inside it."""
+    intervals, walk = [], None
+    mine = holdout[(holdout["fit"] == FITS[fit]) & (holdout["days"] == day)]
+    for run in mine.sort_values("seed").itertuples():
+        picks = pd.read_csv(run.path / "facts" / "picks.csv")
+        span = picks.groupby("order_id")["pick_end"].agg(lambda s: s.max() - s.min())
+        intervals.append(span.rename(run.seed))
+        if walk is None:
+            ordered = picks.sort_values(["order_id", "pick_end"])
+            inner = ordered[ordered.duplicated("order_id")]
+            walk = inner.groupby("order_id")["walk_distance"].sum() / 1000
+    return pd.concat(intervals, axis=1), walk
+
+
+def evaluate(frame: pd.DataFrame, draws: pd.DataFrame) -> dict:
+    obs = frame["wms_s"].to_numpy() / 60
+    sim = draws.loc[frame["order"]].to_numpy() / 60
+    error = np.median(sim, axis=1) - obs
+    inside = lambda lo, hi: float(np.mean((obs >= np.quantile(sim, lo, axis=1))
+                                          & (obs <= np.quantile(sim, hi, axis=1))))
+    pooled = sim.ravel()
+    return {"orders": len(obs),
+            "obs_mean": obs.mean(), "pred_mean": pooled.mean(),
+            "obs_median": np.median(obs), "pred_median": np.median(pooled),
+            "obs_p90": np.quantile(obs, 0.9), "pred_p90": np.quantile(pooled, 0.9),
+            "bias": error.mean(), "mae": np.abs(error).mean(),
+            "rmse": float(np.sqrt((error ** 2).mean())),
+            "median_abs_error": float(np.median(np.abs(error))),
+            "cover80": inside(0.1, 0.9), "cover90": inside(0.05, 0.95)}
+
+
+def breakdown(fit: str, day: str, cohort: pd.DataFrame, draws: pd.DataFrame) -> list[dict]:
+    rows = [{"fit": fit, "day": day, "group": "all", **evaluate(cohort, draws)}]
+    sizes = pd.cut(cohort["lines"], SIZE_EDGES, right=False, labels=SIZE_LABELS)
+    for label in SIZE_LABELS:
+        if (sizes == label).any():
+            rows.append({"fit": fit, "day": day, "group": f"lines {label}",
+                         **evaluate(cohort[sizes == label], draws)})
+    for flag, part in cohort.groupby("long_gap"):
+        rows.append({"fit": fit, "day": day, "group": "gap" if flag else "no_gap",
+                     **evaluate(part, draws)})
+    return rows
+
+
+def plot_heldout(cohort: pd.DataFrame, draws: pd.DataFrame, rows: pd.DataFrame) -> None:
+    """Figure X: (a) pooled observed against pooled held-out predictive distribution;
+    (b) per-order error of the point prediction, all orders and split by a long gap."""
+    plt = _plt()
+    grid = np.linspace(0.02, 0.98, 97)
+    obs = cohort["wms_s"].to_numpy() / 60
+    sim = draws.loc[cohort["order"]].to_numpy() / 60
+    figure, (a, b) = plt.subplots(1, 2, figsize=(7.2, 3.0),
+                                  gridspec_kw={"width_ratios": [1, 1.2]})
+    a.plot(np.quantile(sim.ravel(), grid), grid, color=MODEL, lw=1.6,
+           label="CASIM, held out (pooled predictive)")
+    a.plot(np.quantile(obs, grid), grid, color=INK, lw=1.4, ls="--", label="WMS")
+    a.set_xscale("log")
+    a.set_xlim(0.5, 120)
+    a.set_xticks([1, 2, 5, 10, 20, 50, 100], ["1", "2", "5", "10", "20", "50", "100"])
+    a.set_ylim(0, 1)
+    a.set_xlabel("First to last pick confirmation, min (log)")
+    a.set_ylabel("Share of orders")
+    a.grid(color=GRID, lw=0.5)
+    a.legend(fontsize=6.8, frameon=False, loc="lower right")
+    a.set_title(f"(a) Distribution, {len(obs)} orders", fontsize=8, loc="left")
+
+    error = np.median(sim, axis=1) - obs
+    gap = cohort["long_gap"].to_numpy()
+    groups = [("all", "All eligible", np.ones(len(obs), bool)),
+              ("no_gap", "No gap ≥ 10 min", ~gap), ("gap", "Gap ≥ 10 min", gap)]
+    b.boxplot([error[mask] for _, _, mask in groups][::-1], orientation="horizontal",
+              whis=(5, 95), showfliers=False, widths=0.5, medianprops={"color": INK},
+              boxprops={"color": MUTED}, whiskerprops={"color": MUTED}, capprops={"color": MUTED})
+    b.set_yticks(range(1, 4), [label for _, label, _ in groups][::-1], fontsize=7)
+    b.axvline(0, color=MUTED, lw=0.6, ls=":")
+    b.set_xlabel("Error per order, min (predicted median − observed)")
+    b.grid(axis="x", color=GRID, lw=0.5)
+    for y, (key, _, _) in zip(range(3, 0, -1), groups):
+        r = rows.loc[key]
+        b.text(1.02, y, f"n = {r.orders:.0f}\nMAE {r.mae:.1f}\n90 % PI {r.cover90:.0%}",
+               transform=b.get_yaxis_transform(), va="center", fontsize=6.5)
+    b.set_title("(b) Error per order; gap read from the WMS afterwards", fontsize=8, loc="left")
+    figure.tight_layout()
+    _save(plt, figure, "execution_time_heldout")
+
+
+def plot_heldout_days(cohort: pd.DataFrame, draws: dict[str, pd.DataFrame]) -> None:
+    """Figure S1: observed and held-out predicted distribution per day."""
+    plt = _plt()
+    grid = np.linspace(0.02, 0.98, 97)
+    figure, axes = plt.subplots(2, 3, figsize=(7.2, 4.6), sharex=True, sharey=True)
+    for axis, day in zip(axes.ravel(), STUDY_DAYS):
+        mine = cohort[cohort["day"] == day]
+        obs = mine["wms_s"].to_numpy() / 60
+        sim = draws[day].loc[mine["order"]].to_numpy() / 60
+        axis.plot(np.quantile(sim.ravel(), grid), grid, color=MODEL, lw=1.4,
+                  label="CASIM, held out (pooled predictive)")
+        axis.plot(np.quantile(obs, grid), grid, color=INK, lw=1.4, ls="--", label="WMS")
+        axis.set_title(f"{DAY_LABEL[day]} (n = {len(obs)})", fontsize=7.5)
+        axis.grid(color=GRID, lw=0.5)
+        axis.set_xscale("log")
+        axis.set_xlim(0.5, 120)
+        axis.set_xticks([1, 10, 100], ["1", "10", "100"])
+        axis.set_ylim(0, 1)
+    for axis in axes[1]:
+        axis.set_xlabel("First to last confirmation, min (log)")
+    for axis in axes[:, 0]:
+        axis.set_ylabel("Share of orders")
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    figure.legend(handles, labels, loc="lower center", ncol=2, frameon=False, fontsize=7,
+                  bbox_to_anchor=(0.5, -0.04))
+    figure.tight_layout(rect=(0, 0.04, 1, 1))
+    _save(plt, figure, "execution_time_days_heldout")
+
+
+def holdout_report(export: pd.DataFrame) -> None:
+    holdout = runs("holdout")
+    distance = GridLayout().build(CANONICAL / "layout.csv")[0].layout_network.distance_matrix
+    every = pd.concat([observed(day, export, distance) for day in STUDY_DAYS])
+    cohort = every[every["eligible"]]
+    results, routes, draws = [], [], {}
+    for fit in FITS:
+        draws[fit] = {}
+        for day in STUDY_DAYS:
+            mine = cohort[cohort["day"] == day]
+            draws[fit][day], walk = simulated(holdout, fit, day)
+            results += breakdown(fit, day, mine, draws[fit][day])
+            if fit == "heldout":
+                routes.append(pd.DataFrame({"lines": mine["lines"].to_numpy(),
+                                            "recorded_m": mine["recorded_walk_m"].to_numpy(),
+                                            "ushape_m": walk.loc[mine["order"]].to_numpy()}))
+        results += breakdown(fit, "pooled", cohort, pd.concat(draws[fit].values()))
+    table = pd.DataFrame(results)
+    _write(table, "holdout", index=False)
+    every["zero_interval"] = (every["lines"] >= 2) & (every["wms_s"] <= 0)
+    eligibility = every.groupby("day").agg(
+        orders=("order", "size"), one_line=("lines", lambda s: int((s < 2).sum())),
+        zero_interval=("zero_interval", "sum"),
+        reversed=("reversed", "sum"), interleaved=("interleaved", lambda s: int((s > 0).sum())),
+        eligible=("eligible", "sum"))
+    eligibility.loc["all"] = eligibility.sum()
+    _write(eligibility, "holdout_eligibility")
+    route = pd.concat(routes)
+    route["diff_s"] = (route["ushape_m"] - route["recorded_m"]) / 2.306
+    print(eligibility.to_string())
+    pooled = table[table["day"] == "pooled"].set_index(["fit", "group"])
+    print(pooled.round(2).to_string())
+    print(table[(table["group"] == "all") & (table["day"] != "pooled")].round(2).to_string())
+    print(f"route inside the interval: recorded {route['recorded_m'].mean():.1f} m, U-shape "
+          f"{route['ushape_m'].mean():.1f} m, mean {route['diff_s'].mean():.1f} s, median "
+          f"{route['diff_s'].median():.1f} s")
+    plot_heldout(cohort, pd.concat(draws["heldout"].values()), pooled.loc["heldout"])
+    plot_heldout_days(cohort, draws["heldout"])
+
+
+# --- Validation, Section 2: system-level throughput ---------------------------------------
+#
+# Per study day only that day's orders, from an empty warehouse at 05:30, EDD pull (a
+# stated simulation policy, not the retailer's historical scheduling), the fit on all six
+# days, staffing L (primary) and P (sensitivity). Reference: the WMS completion of each
+# order, its last ENDE_ZEIT.
+
+STAFFING = {"L": [21, 17, 16, 19, 15, 7], "P": [25, 17, 19, 20, 18, 7]}
+GRID_H = np.arange(5.5, 20.01, 0.25)
+SHIFT_END_H = 14.5
+
+
+def wms_completion() -> dict[str, pd.Series]:
+    """Per day, the WMS completion of each of its orders in hours of the day (last ENDE)."""
+    lines = pd.read_csv(CANONICAL / "lines.csv", usecols=["order_id", "end"], parse_dates=["end"])
+    orders = pd.read_csv(CANONICAL / "orders.csv", dtype={"release": str})
+    out = {}
+    for day in STUDY_DAYS:
+        ids = orders.loc[orders["release"].str.startswith(day), "order_id"]
+        done = lines[lines["order_id"].isin(ids)].groupby("order_id")["end"].max()
+        out[day] = (done - pd.Timestamp(day)).dt.total_seconds() / 3600
+    return out
+
+
+def _quantile(s: pd.Series, p: float) -> float:
+    return float(np.quantile(s[np.isfinite(s)], p)) if np.isfinite(s).any() else np.inf
+
+
+def throughput_report(export: pd.DataFrame) -> None:
+    """Table 2, Figure Y and Table 3."""
+    record, throughput = wms_completion(), runs("throughput")
+    curves, rows = [], []
+    for day in STUDY_DAYS:
+        ref = record[day]
+        curves += [{"staffing": "WMS", "day": day, "seed": 0, "hour": h,
+                    "done": float((ref <= h).mean())} for h in GRID_H]
+        for run in throughput[throughput["days"] == day].itertuples():
+            orders = pd.read_csv(run.path / "facts" / "orders.csv")
+            sim = (orders.set_index("order_id")["completion"].fillna(np.inf) / 3600
+                   ).reindex(ref.index)
+            assert sim.notna().all(), run.path
+            curves += [{"staffing": run.staffing, "day": day, "seed": run.seed, "hour": h,
+                        "done": float((sim <= h).mean())} for h in GRID_H]
+            rows.append({"staffing": run.staffing, "day": day, "seed": run.seed,
+                         "orders": len(ref),
+                         **{f"done_{h}": float((sim <= h).mean()) for h in (10, 12, SHIFT_END_H)},
+                         "unfinished_1430": int((sim > SHIFT_END_H).sum()),
+                         "t50_minus_wms_min": (_quantile(sim, .5) - _quantile(ref, .5)) * 60})
+    curves, per_run = pd.DataFrame(curves), pd.DataFrame(rows)
+
+    table = []
+    for day in STUDY_DAYS:
+        row = {"day": DAY_LABEL[day], "orders": len(record[day]),
+               "wms_10": float((record[day] <= 10).mean()),
+               "wms_12": float((record[day] <= 12).mean())}
+        for staffing in STAFFING:
+            g = per_run[(per_run["staffing"] == staffing) & (per_run["day"] == day)]
+            for col, key in (("done_10", "10"), ("done_12", "12"), ("t50_minus_wms_min", "t50"),
+                             ("unfinished_1430", "open")):
+                row[f"{staffing}_{key}"] = g[col].mean()
+                row[f"{staffing}_{key}_min"], row[f"{staffing}_{key}_max"] = g[col].min(), g[col].max()
+        table.append(row)
+    table = pd.DataFrame(table)
+    _write(table, "throughput", index=False)
+    print(table.round(3).to_string(index=False))
+    plot_throughput(curves, record)
+    utilisation(export, throughput)
+
+
+def plot_throughput(curves: pd.DataFrame, record: dict[str, pd.Series]) -> None:
+    """Figure Y: L primary, P as staffing sensitivity; band: min-max over the seeds."""
+    plt = _plt()
+    figure, axes = plt.subplots(2, 3, figsize=(7.2, 4.8), sharex=True, sharey=True)
+    for ax, day in zip(axes.flat, STUDY_DAYS):
+        for staffing, color, lw, alpha, label in (
+                ("P", "#9a9a9a", 1.0, 0.0, "CASIM, P (sensitivity), mean of 10 seeds"),
+                ("L", "#2a78d6", 1.5, 0.25, "CASIM, L (primary), mean and range of 10 seeds")):
+            g = curves[(curves.day == day) & (curves.staffing == staffing)]
+            band = g.groupby("hour")["done"].agg(["mean", "min", "max"])
+            if alpha:
+                ax.fill_between(band.index, band["min"], band["max"], color=color, alpha=alpha, lw=0)
+            ax.plot(band.index, band["mean"], color=color, lw=lw, label=label)
+        w = curves[(curves.day == day) & (curves.staffing == "WMS")]
+        ax.plot(w.hour, w.done, color="black", lw=1.4, ls="--",
+                label="WMS, last confirmation of each order")
+        ax.axvline(SHIFT_END_H, color="grey", lw=0.6, ls=":")
+        ax.set_title(f"{DAY_LABEL[day]} ({len(record[day])} orders)", fontsize=7.5)
+        ax.grid(color=GRID, lw=0.5)
+        ax.set_xlim(5.5, 15.5)
+        ax.set_ylim(0, 1.02)
+        ax.set_xticks([6, 8, 10, 12, 14])
+    for ax in axes[1]:
+        ax.set_xlabel("Hour of day (dotted: 14:30)")
+    for ax in axes[:, 0]:
+        ax.set_ylabel("Share of the day's\norders completed")
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    figure.legend(handles[::-1], labels[::-1], loc="lower center", ncol=3, frameon=False,
+                  fontsize=6.8, bbox_to_anchor=(0.5, -0.02))
+    figure.tight_layout(rect=(0, 0.05, 1, 1))
+    _save(plt, figure, "system_level")
+
+
+def utilisation(export: pd.DataFrame, throughput: pd.DataFrame) -> None:
+    """Table 3: busy share of the 05:30-14:30 shift per day, from confirmations and the runs.
+
+    WMS, for the zone logins of the day (the L population), all their records with a
+    confirmation in the shift: busy is the sum of intervals between consecutive
+    confirmations of a login shorter than BREAK_MIN_S; span is first to last confirmation.
+    CASIM: the sum of tour durations (setup, travel, picks, return) per picker. Both over
+    pickers x 9 h; CASIM also over pickers x 8 h (the submitted definition: available time
+    net of the two 30-minute breaks)."""
+    start, end = 5.5 * 3600, SHIFT_END_H * 3600
+    lines = pd.read_csv(CANONICAL / "lines.csv", usecols=["order_id", "picker"], dtype=str)
+    orders = pd.read_csv(CANONICAL / "orders.csv", dtype={"release": str, "order_id": str})
+    rows = []
+    for k, day in enumerate(STUDY_DAYS):
+        ids = set(orders.loc[orders["release"].str.startswith(day), "order_id"])
+        logins = set(lines.loc[lines["order_id"].isin(ids), "picker"])
+        t = (export["end"] - pd.Timestamp(day)).dt.total_seconds()
+        mine = export[export["picker"].isin(logins) & (t >= start) & (t <= end)].assign(t=t)
+        busy = span = 0.0
+        for _, g in mine.groupby("picker"):
+            s = np.sort(g["t"].to_numpy())
+            gaps = np.diff(s)
+            busy += gaps[gaps < BREAK_MIN_S].sum()
+            span += s[-1] - s[0]
+        n = len(logins)
+        row = {"day": day, "logins": n, "wms_busy_9h": busy / (n * 9 * 3600),
+               "wms_span_9h": span / (n * 9 * 3600)}
+        for staffing, pickers in STAFFING.items():
+            mine = throughput[(throughput["staffing"] == staffing) & (throughput["days"] == day)]
+            shares = np.array([
+                (lambda tours: (tours["end"] - tours["start"]).sum() / (pickers[k] * 3600))(
+                    pd.read_csv(path / "facts" / "tours.csv"))
+                for path in mine.sort_values("seed")["path"]])
+            row.update({f"{staffing}_pickers": pickers[k],
+                        f"{staffing}_busy_9h": shares.mean() / 9,
+                        f"{staffing}_busy_9h_min": shares.min() / 9,
+                        f"{staffing}_busy_9h_max": shares.max() / 9,
+                        f"{staffing}_util_8h": shares.mean() / 8})
+        rows.append(row)
+    table = pd.DataFrame(rows)
+    total = {"day": "week", "logins": table["logins"].sum()}
+    w = table["logins"] / table["logins"].sum()
+    for c in ("wms_busy_9h", "wms_span_9h"):
+        total[c] = (table[c] * w).sum()
+    for staffing in STAFFING:
+        k = table[f"{staffing}_pickers"]
+        total[f"{staffing}_pickers"] = k.sum()
+        for c in ("busy_9h", "util_8h"):
+            total[f"{staffing}_{c}"] = (table[f"{staffing}_{c}"] * k).sum() / k.sum()
+    table = pd.concat([table, pd.DataFrame([total])], ignore_index=True)
+    _write(table, "utilisation", index=False)
+    print(table.round(3).to_string(index=False))
+
+
+def dispatch_plan_audit() -> None:
+    """The synthetic dispatch plan against the WMS (docs/ijpe/departure_fallback.md): the
+    store's slot minus 30 minutes of staging, against each order's recorded completion."""
+    hours = (10, 12, 14, 16)
+    rows = []
+    for day in STUDY_DAYS:
+        lines, _ = day_lines(day)
+        orders = lines.groupby("order").agg(customer=("customer", "first"),
+                                            completion=("end", "max"))
+        hour = orders["customer"].map(lambda store: hours[store_slot(store, len(hours))])
+        due = pd.Timestamp(day) + pd.to_timedelta(hour, unit="h") - pd.Timedelta(minutes=30)
+        late_min = (orders["completion"] - due).dt.total_seconds().div(60).clip(lower=0)
+        rows.append({"day": day, "stores": int(orders["customer"].nunique()),
+                     "orders": len(orders), "late_orders": int((late_min > 0).sum()),
+                     "late_rate": float((late_min > 0).mean()),
+                     "mean_tardiness_min": float(late_min.mean()),
+                     "max_tardiness_min": float(late_min.max())})
+    table = pd.DataFrame(rows)
+    _write(table, "dispatch_plan", index=False)
+    print(table.to_string(index=False, float_format=lambda x: f"{x:.3f}"))
+
+
+def validation() -> None:
+    pd.set_option("display.width", 250)
+    export = export_lines(CACHE)[["row", "picker", "start", "end"]].copy()
+    export["picker"] = export["picker"].astype(str)
+    holdout_report(export)
+    throughput_report(export)
+    dispatch_plan_audit()
+
+
+# --- Part II: disruptions under five policies ---------------------------------------------
+#
+# Delta J = J(policy, scenario) - J(policy, undisturbed), paired by policy, setting and
+# seed. Inside the validity envelope (P1.7) are orders whose deadline lies at or before
+# 12:00 of its day; later deadlines and carry-over are exploratory.
+
+POLICIES = {"edd": "EDD", "submitted": "SUB", "append_only": "APP", "no_reaction": "NOR",
+            "rolling": "ROL"}
+NOON = 12 * 3600.0
+# Request time of each disruption (seconds from 11 April; the variants' "at").
+EVENTS = {"S1": 2 * DAY + 7.5 * 3600, "S2": 5 * DAY + 9.5 * 3600, "S3": 4 * DAY + 8.5 * 3600,
+          "S4": 4 * DAY + 6.5 * 3600, "S24": 5 * DAY + 9.5 * 3600}
+ROSTER = [21, 17, 16, 19, 15, 7]   # staffing L, the default
+SETTINGS = {"main": "Main", "line_minus10": "Line time -10 %", "line_plus10": "Line time +10 %",
+            "speed_minus10": "Walk speed -10 %", "speed_plus10": "Walk speed +10 %",
+            "staff_minus2": "Two pickers fewer", "no_staging": "No staging"}
+NAMES = {"S1": "S1", "S2": "S2", "S3": "S3", "S4": "S4", "S24": "S2+S4",
+         "V1": "realistic", "V5": "severe"}
+CELLS = [(s, v) for s in ("S1", "S2", "S3", "S4", "S24") for v in ("V1", "V5")]
+
+
+def part2_runs() -> pd.DataFrame:
+    """The runs of sweeps part2 (setting main) and sensitivity: policy, scenario, volume
+    (V1 realistic, V5 severe), setting, seed and folder."""
+    frame = pd.concat([runs("part2").assign(setting="main"), runs("sensitivity")])
+    frame["policy"] = frame["decisions"].map(POLICIES)
+    frame["volume"] = np.where(frame["scenario"] == "base", "",
+                               np.where(frame["scenario"].str.endswith("_severe"), "V5", "V1"))
+    frame["scenario"] = frame["scenario"].str.removesuffix("_severe")
+    return frame[["policy", "scenario", "volume", "setting", "seed", "path"]].reset_index(drop=True)
+
+
+def decision_stats(out: Path, event: float | None) -> dict:
+    """Decisions and solve time of a run; at the event, what the decisions changed."""
+    import json
+    frame = pd.DataFrame(json.loads((out / "decisions.json").read_text())["decision_log"])
+    result = {"decisions": len(frame), "solve_s": float(frame["solve_seconds"].sum()),
+              "solve_s_per_decision": float(frame["solve_seconds"].mean())}
+    if event is None:
+        return result
+    at = frame[(frame["time"] >= event) & (frame["time"] < event + 1)
+               & frame["trigger"].map(lambda t: bool({"TruckDisruption", "OrderArrival"} & set(t)))]
+    for column in ("kept_tours", "changed_tours", "cancelled_tours", "created_tours"):
+        result[f"at_event_{column}"] = int(at[column].sum()) if len(at) else 0
+    result["at_event_commits"] = int(sum(c.count("CommitTour") for c in at["commands"])) \
+        if len(at) else 0
+    result["at_event_decisions"] = len(at)
+    return result
+
+
+def orders_of(out: Path) -> pd.DataFrame:
+    orders = pd.read_csv(out / "facts" / "orders.csv").set_index("order_id")
+    orders["done"] = orders["completion"].fillna(orders["completion"].max())
+    orders["tard_min"] = (orders["done"] - orders["due_date"]).clip(lower=0) / 60
+    orders["inside"] = (orders["due_date"] % DAY) <= NOON
+    return orders
+
+
+def paired(row, base: Path) -> dict:
+    """A disrupted run against the undisturbed run of its policy, setting and seed."""
+    s, b = orders_of(row.path), orders_of(base)
+    affected, unaff = s[s["affected"]], s[~s["affected"]]
+    ub = b.loc[unaff.index]
+    in_s = s[s["inside"]]
+    tard_b = b["tard_min"].reindex(in_s.index).fillna(0.0)   # injected orders: 0
+    event = EVENTS[row.scenario]
+    tours, tours_b = (pd.read_csv(p / "facts" / "tours.csv").query("status == 'done'")
+                      for p in (row.path, base))
+    start = tours.set_index("order_ids")["start"]
+    start_b = tours_b.set_index("order_ids")["start"]
+    common = start.index.intersection(start_b.index)
+    after = (start_b.loc[common] >= event) | (start.loc[common] >= event)
+    moved = (start.loc[common] - start_b.loc[common]).abs() > 60
+    present = ROSTER[[0, 2, 3, 4, 5, 6].index(int(event // DAY))]
+    window = (event, event + 2 * 3600)
+    busy = (tours["end"].clip(*window) - tours["start"].clip(*window)).clip(lower=0).sum()
+    late, late_b = unaff["tard_min"] > 0, ub["tard_min"] > 0
+    inside = unaff["inside"]
+    return {
+        "affected": len(affected),
+        "aff_on_time": float((affected["done"] <= affected["due_date"]).mean()),
+        "aff_late": int((affected["done"] > affected["due_date"]).sum()),
+        "aff_tard_min": float(affected["tard_min"].sum()),
+        "aff_max_late_min": float(affected["tard_min"].max()),
+        "d_unaff_late_in": int(late[inside].sum() - late_b[inside].sum()),
+        "d_unaff_tard_in": float(unaff["tard_min"][inside].sum() - ub["tard_min"][inside].sum()),
+        "d_unaff_late_out": int(late[~inside].sum() - late_b[~inside].sum()),
+        "d_unaff_tard_out": float(unaff["tard_min"][~inside].sum()
+                                  - ub["tard_min"][~inside].sum()),
+        "dJ_in": float(in_s["tard_min"].sum() - tard_b.sum()),
+        "tours_moved_after_event": int((moved & after).sum()),
+        "idle_share_2h": 1 - busy / (present * 2 * 3600),
+        **decision_stats(row.path, event),
+    }
+
+
+def interval(x: pd.Series) -> tuple[float, float, float]:
+    """Mean and 95 % t-interval of paired differences."""
+    x = x.dropna()
+    mean, sem = x.mean(), x.std(ddof=1) / np.sqrt(len(x))
+    if sem == 0 or np.isnan(sem):
+        return mean, mean, mean
+    half = stats.t.ppf(0.975, len(x) - 1) * sem
+    return mean, mean - half, mean + half
+
+
+def fmt(t: tuple[float, float, float], digits: int = 0) -> str:
+    m, lo, hi = t
+    return f"{m:.{digits}f}" if lo == hi else f"{m:.{digits}f} [{lo:.{digits}f}, {hi:.{digits}f}]"
+
+
+def part2() -> None:
+    pd.set_option("display.width", 200)
+    frame = part2_runs()
+    key = ["policy", "scenario", "volume", "setting", "seed"]
+    base = frame[frame["scenario"] == "base"].set_index(["policy", "setting", "seed"])["path"]
+    disrupted = frame[frame["scenario"] != "base"].reset_index(drop=True)
+    p = pd.concat([disrupted[key], pd.DataFrame([
+        paired(row, base[(row.policy, row.setting, row.seed)])
+        for row in disrupted.itertuples()])], axis=1)
+    _write(p, "part2_paired", index=False)
+    absolute = []
+    for row in frame.itertuples():
+        o = orders_of(row.path)
+        inside = o["tard_min"][o["inside"]]
+        absolute.append({**{k: getattr(row, k) for k in key}, "J_in": float(inside.sum()),
+                         "late_in": int((inside > 0).sum()), "J_all": float(o["tard_min"].sum()),
+                         "late_all": int((o["tard_min"] > 0).sum()),
+                         "open_or_carried": int((np.floor(o["done"] / DAY)
+                                                 > np.floor(o["due_date"] / DAY)).sum()),
+                         **(decision_stats(row.path, None) if row.scenario == "base" else {})})
+    a = pd.DataFrame(absolute)
+    _write(a, "part2_absolute", index=False)
+    combined().pipe(_write, "part2_combined", index=False)
+
+    main_p, main_a = p[p["setting"] == "main"], a[a["setting"] == "main"]
+    cells, effects = [], []
+    for scenario, volume in CELLS:
+        cell = main_p[(main_p["scenario"] == scenario) & (main_p["volume"] == volume)]
+        absl = main_a[(main_a["scenario"] == scenario) & (main_a["volume"] == volume)]
+        by = {k: g.set_index("seed").sort_index() for k, g in cell.groupby("policy")}
+        ab = {k: g.set_index("seed").sort_index() for k, g in absl.groupby("policy")}
+        for policy, g in by.items():
+            cells.append({"scenario": NAMES[scenario], "volume": NAMES[volume], "policy": policy,
+                          "affected": int(g["affected"].iloc[0]),
+                          "on_time_mean": g["aff_on_time"].mean(),
+                          "on_time_sd": g["aff_on_time"].std(),
+                          "aff_tard_mean": g["aff_tard_min"].mean(),
+                          "aff_tard_sd": g["aff_tard_min"].std(),
+                          "d_unaff_late_in_mean": g["d_unaff_late_in"].mean(),
+                          "d_unaff_late_in_sd": g["d_unaff_late_in"].std(),
+                          "d_unaff_tard_in_mean": g["d_unaff_tard_in"].mean(),
+                          "dJ_in_mean": g["dJ_in"].mean(), "dJ_in_sd": g["dJ_in"].std(),
+                          "J_in_mean": ab[policy]["J_in"].mean(),
+                          "J_in_sd": ab[policy]["J_in"].std(),
+                          "solve_s_mean": g["solve_s"].mean()})
+        # Value of reacting (against no reaction), of replanning (against EDD pull), and
+        # of the rolling commitment.
+        for label, x, y in (("react_EDD", "EDD", "NOR"), ("react_SUB", "SUB", "NOR"),
+                            ("replan", "SUB", "EDD"), ("rolling", "ROL", "EDD"),
+                            ("rolling_vs_SUB", "ROL", "SUB"), ("react_ROL", "ROL", "NOR")):
+            effects.append({
+                "scenario": NAMES[scenario], "volume": NAMES[volume], "contrast": label,
+                "on_time_pp": fmt(interval(100 * (by[x]["aff_on_time"] - by[y]["aff_on_time"]))),
+                "aff_tard_min": fmt(interval(by[x]["aff_tard_min"] - by[y]["aff_tard_min"])),
+                "unaff_extra_late_in": fmt(interval(by[x]["d_unaff_late_in"]
+                                                    - by[y]["d_unaff_late_in"]), 1),
+                "J_in_min": fmt(interval(ab[x]["J_in"] - ab[y]["J_in"]))})
+    cells, effects = pd.DataFrame(cells), pd.DataFrame(effects)
+    _write(cells, "part2_cells", index=False)
+    _write(effects, "part2_effects", index=False)
+    print(cells.round(2).to_string(index=False))
+    print(effects.to_string(index=False))
+    sensitivity = sensitivity_table(p, a)
+    _write(sensitivity, "part2_sensitivity", index=False)
+    print(sensitivity.round(2).to_string(index=False))
+    part2_figures(main_p, p)
+
+
+def combined() -> pd.DataFrame:
+    """S2+S4 (P4.4): the S2 and S4 orders and Wednesday and Thursday inside the envelope,
+    for the undisturbed week, S2, S4 and S2+S4 of each policy, volume and seed."""
+    frame = part2_runs()
+    frame = frame[frame["setting"] == "main"].set_index(["policy", "scenario", "volume", "seed"])
+    rows = []
+    for policy in ("EDD", "SUB", "APP", "NOR"):
+        for volume in ("V1", "V5"):
+            for seed in sorted(frame.index.get_level_values("seed").unique()):
+                runs_ = {"base": orders_of(frame.loc[(policy, "base", "", seed), "path"])}
+                runs_ |= {s: orders_of(frame.loc[(policy, s, volume, seed), "path"])
+                          for s in ("S2", "S4", "S24")}
+                sets = {k: runs_[k].index[runs_[k]["affected"]] for k in ("S2", "S4")}
+                for scenario, o in runs_.items():
+                    day = np.floor(o["due_date"] / DAY)
+                    row = {"policy": policy, "volume": volume, "seed": seed, "scenario": scenario}
+                    for key, ids in sets.items():
+                        x = o["tard_min"].reindex(ids)   # S4 orders: due on Thursday in base
+                        row[f"{key}_on_time"] = float((x <= 0).mean())
+                        row[f"{key}_tard"] = float(x.sum())
+                    for label, d in (("wed", 4), ("thu", 5)):
+                        for part, mask in (("in", o["inside"]), ("out", ~o["inside"])):
+                            x = o["tard_min"][(day == d) & mask]
+                            row[f"{label}_{part}_tard"] = float(x.sum())
+                            row[f"{label}_{part}_late"] = int((x > 0).sum())
+                    rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def sensitivity_table(p: pd.DataFrame, a: pd.DataFrame) -> pd.DataFrame:
+    """P4.5 on S2 at both volumes: EDD pull and re-plan, each against its own baseline."""
+    rows = []
+    for volume in ("V1", "V5"):
+        for setting in SETTINGS:
+            pick = lambda f, s: f[(f["scenario"] == s) & (f["setting"] == setting)
+                                  & f["policy"].isin(["EDD", "SUB"])]
+            cell = pick(p, "S2")
+            cell = cell[cell["volume"] == volume]
+            if cell["policy"].nunique() < 2:
+                continue
+            by = {k: g.set_index("seed").sort_index() for k, g in cell.groupby("policy")}
+            s2 = pick(a, "S2")
+            ab = {k: g.set_index("seed").sort_index()
+                  for k, g in s2[s2["volume"] == volume].groupby("policy")}
+            base = pick(a, "base")
+            row = {"volume": NAMES[volume], "setting": SETTINGS[setting], "n_seeds": len(by["EDD"])}
+            for k in ("EDD", "SUB"):
+                b = base[base["policy"] == k]
+                row |= {f"{k}_on_time": by[k]["aff_on_time"].mean(),
+                        f"{k}_on_time_sd": by[k]["aff_on_time"].std(),
+                        f"{k}_group_ready": (by[k]["aff_late"] == 0).mean(),
+                        f"{k}_aff_tard": by[k]["aff_tard_min"].mean(),
+                        f"{k}_unaff_extra_late_in": by[k]["d_unaff_late_in"].mean(),
+                        f"{k}_J_in": ab[k]["J_in"].mean(),
+                        f"{k}_base_late_in": b["late_in"].mean(),
+                        f"{k}_base_tard_in": b["J_in"].mean()}
+            row["SUB_minus_EDD_aff_tard"] = fmt(interval(
+                by["SUB"]["aff_tard_min"] - by["EDD"]["aff_tard_min"]))
+            row["SUB_minus_EDD_J_in"] = fmt(interval(ab["SUB"]["J_in"] - ab["EDD"]["J_in"]))
+            row["SUB_minus_EDD_on_time_pp"] = fmt(interval(
+                100 * (by["SUB"]["aff_on_time"] - by["EDD"]["aff_on_time"])))
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+BLUE, ORANGE, PURPLE, GREY = "#2a78d6", "#eb6834", "#7b5ea7", "#8a8984"
+
+
+def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
+    """Affected orders on time by scenario and policy (realistic volume), and the
+    sensitivity of S2 under EDD pull and re-plan."""
+    plt = _plt()
+    plt.rcParams.update({"font.size": 9.5, "axes.titlesize": 10, "legend.fontsize": 8.5})
+    m = main_p[main_p["volume"] == "V1"]
+    scenarios = ["S1", "S2", "S3", "S4", "S24"]
+    policies = (("EDD", BLUE, "o", "EDD pull"), ("ROL", PURPLE, "D", "Rolling, n = 1"),
+                ("SUB", ORANGE, "s", "Re-plan unstarted"), ("NOR", GREY, "v", "No reaction"))
+    figure, axis = plt.subplots(figsize=(6.6, 3.2))
+    for k, (policy, color, marker, label) in enumerate(policies):
+        x = np.arange(len(scenarios)) + (k - 1.5) * 0.17
+        ci = [interval(100 * m[(m["scenario"] == sc) & (m["policy"] == policy)]["aff_on_time"])
+              for sc in scenarios]
+        axis.vlines(x, np.clip([c[1] for c in ci], 0, 100), np.clip([c[2] for c in ci], 0, 100),
+                    color=color, lw=1.5)
+        axis.scatter(x, [c[0] for c in ci], color=color, marker=marker, s=34, zorder=3,
+                     edgecolor="white", lw=0.6, label=label)
+    affected = m.groupby("scenario")["affected"].first()
+    axis.set_xticks(range(len(scenarios)),
+                    [f"{NAMES[sc]}\n{affected[sc]} order{'s' if affected[sc] > 1 else ''}"
+                     for sc in scenarios])
+    axis.set_ylabel("Affected orders on time (%)")
+    axis.set_ylim(-5, 105)
+    axis.grid(axis="y", color=GRID, lw=0.6)
+    axis.legend(loc="upper center", ncol=4, bbox_to_anchor=(0.5, 1.16), frameon=False,
+                handletextpad=0.3, columnspacing=1.2)
+    _save(plt, figure, "final_part2")
+
+    q = p[(p["scenario"] == "S2") & (p["volume"] == "V1") & p["policy"].isin(["EDD", "SUB"])]
+    figure, axis = plt.subplots(figsize=(6.0, 3.0))
+    y = np.arange(len(SETTINGS))[::-1]
+    for k, (policy, color, marker, label) in enumerate(
+            (("EDD", BLUE, "o", "EDD pull"), ("SUB", ORANGE, "s", "Re-plan unstarted"))):
+        ci = [interval(100 * q[(q["setting"] == s) & (q["policy"] == policy)]["aff_on_time"])
+              for s in SETTINGS]
+        yy = y + (0.13 if k == 0 else -0.13)
+        axis.hlines(yy, np.clip([c[1] for c in ci], 0, 100), np.clip([c[2] for c in ci], 0, 100),
+                    color=color, lw=1.5)
+        axis.scatter([c[0] for c in ci], yy, color=color, marker=marker, s=30, zorder=3,
+                     edgecolor="white", lw=0.6, label=label)
+    axis.set_yticks(y, list(SETTINGS.values()))
+    axis.set_xlabel("S2 affected orders on time (%)")
+    axis.set_xlim(-3, 103)
+    axis.grid(axis="x", color=GRID, lw=0.6)
+    axis.legend(loc="upper center", ncol=2, bbox_to_anchor=(0.5, 1.13), frameon=False)
+    _save(plt, figure, "final_sensitivity")
+
+
+# --- Part III: departure feasibility --------------------------------------------------------
+#
+# Per run: the readiness of Scenario 2's affected group (completion of its last order),
+# whether it meets the deadline, and the unaffected orders' lateness, paired with the
+# 14:00 reference of the same seed. The capacity check is what a planner could compute at
+# 09:30 without simulation: the expected work EDD must finish before the affected group is
+# complete (running tours' expected remainder, unstarted orders due no later than the new
+# deadline, the affected orders) over the pickers present; expected order durations are
+# the mean realized tour duration of the order over the reference runs.
+
+THU = 5 * DAY
+REQUEST = THU + 9.5 * 3600
+ENVELOPE = THU + 12 * 3600
+REFERENCE = "14:00"
+
+
+def departure_runs() -> pd.DataFrame:
+    frame = runs("departure")
+    frame["volume"] = frame["volume"].map({"realistic": "V1", "severe": "V5"})
+    frame["departure"] = frame["departure"].str[-5:].str.replace("_", ":")
+    return frame
+
+
+def readiness(row) -> dict:
+    orders = pd.read_csv(row.path / "facts" / "orders.csv")
+    affected, unaffected = orders[orders["affected"]], orders[~orders["affected"]]
+    due = float(affected["due_date"].iloc[0])
+    assert (affected["due_date"] == due).all()
+    done = affected["completion"].fillna(np.inf)
+    ready = float(done.max())
+    late = unaffected["completion"].fillna(np.inf) > unaffected["due_date"]
+    tardy_h = ((unaffected["completion"].fillna(orders["completion"].max())
+                - unaffected["due_date"]).clip(lower=0) / 3600)
+    thursday = unaffected["due_date"].between(THU, THU + DAY)
+    inside = unaffected["due_date"] <= ENVELOPE
+    return {"affected": len(affected), "deadline_s": due, "ready_s": ready,
+            "on_time": bool(ready <= due), "wait_min": max(0.0, ready - due) / 60,
+            "order_on_time": float((done <= affected["due_date"]).mean()),
+            "unaff_late_thu": int((late & thursday).sum()),
+            "unaff_late_thu_inside": int((late & thursday & inside).sum()),
+            "unaff_tard_h_thu": float(tardy_h[thursday].sum()),
+            "unaff_tard_h_thu_inside": float(tardy_h[thursday & inside].sum())}
+
+
+def check_shared_history(frame: pd.DataFrame) -> None:
+    """Every candidate of a seed commits the same tours, at the same times and to the
+    same pickers, before the request at 09:30."""
+    columns = ["tour_id", "picker_id", "commit_time", "start", "end", "order_ids"]
+    for _, group in frame.groupby(["volume", "seed"]):
+        tours = [pd.read_csv(path / "facts" / "tours.csv") for path in group["path"]]
+        tours = [t.loc[t["commit_time"] < REQUEST, columns].sort_values("tour_id")
+                 .reset_index(drop=True) for t in tours]
+        for t in tours[1:]:
+            pd.testing.assert_frame_equal(t, tours[0])
+
+
+def capacity_check(frame: pd.DataFrame, volume: str) -> pd.DataFrame:
+    """The deterministic workload-versus-capacity check at 09:30, per seed and candidate."""
+    reference = frame[(frame["volume"] == volume) & (frame["departure"] == REFERENCE)]
+    tours = {run.seed: pd.read_csv(run.path / "facts" / "tours.csv").query("status == 'done'")
+             for run in reference.itertuples()}
+    every = pd.concat(t.assign(dur=t["end"] - t["start"]) for t in tours.values())
+    expected = every.groupby(every["order_ids"].astype(str))["dur"].mean()
+    rows = []
+    for run in reference.itertuples():
+        o, t = pd.read_csv(run.path / "facts" / "orders.csv"), tours[run.seed]
+        pickers = t[(t["start"] < THU + DAY) & (t["end"] > THU)]["picker_id"].nunique()
+        running = t[(t["start"] < REQUEST) & (t["end"] > REQUEST)]
+        remainder = (running["order_ids"].astype(str).map(expected)
+                     - (REQUEST - running["start"])).clip(lower=0).sum()
+        open_ = o[(o["tour_start"].isna() | (o["tour_start"] >= REQUEST))
+                  & (o["due_date"] < THU + DAY)]
+        open_ = open_.assign(exp=open_["order_id"].astype(str).map(expected))
+        affected = open_[open_["affected"]]
+        for departure in sorted(set(frame["departure"]) - {REFERENCE}):
+            h, m = map(int, departure.split(":"))
+            deadline = THU + h * 3600 + m * 60 - 1800
+            # EDD does all unstarted work due before the new deadline first; work due at
+            # the same deadline (the 12:00 slot for the 12:00 departure) ties with it.
+            ahead = open_[~open_["affected"] & (open_["due_date"] <= deadline)]
+            work = remainder + ahead["exp"].sum() + affected["exp"].sum()
+            # Spillover: is the regular 12:00 slot (due 11:30) still covered if the
+            # affected orders go first?
+            slot = open_[~open_["affected"] & (open_["due_date"] <= THU + 11.5 * 3600)]
+            spill = remainder + slot["exp"].sum() + (
+                affected["exp"].sum() if deadline < THU + 11.5 * 3600 else 0.0)
+            rows.append({"volume": volume, "seed": run.seed, "departure": departure,
+                         "pickers": pickers, "work_h": work / 3600,
+                         "capacity_h": pickers * (deadline - REQUEST) / 3600,
+                         "est_ready_h": (REQUEST + work / pickers - THU) / 3600,
+                         "feasible": bool(work <= pickers * (deadline - REQUEST)),
+                         "slot_covered": bool(spill <= pickers * (THU + 11.5 * 3600 - REQUEST))})
+    return pd.DataFrame(rows)
+
+
+def clopper_pearson(k: int, n: int) -> tuple[float, float]:
+    low = 0.0 if k == 0 else stats.beta.ppf(0.025, k, n - k + 1)
+    high = 1.0 if k == n else stats.beta.ppf(0.975, k + 1, n - k)
+    return float(low), float(high)
+
+
+def quantile_ci(x: np.ndarray, q: float) -> tuple[float, float, float]:
+    """Sample quantile with a distribution-free 95 % interval from order statistics."""
+    x = np.sort(x)
+    n = len(x)
+    lo, hi = int(stats.binom.ppf(0.025, n, q)), int(stats.binom.ppf(0.975, n, q))
+    return float(np.quantile(x, q)), float(x[max(lo - 1, 0)]), float(x[min(hi, n - 1)])
+
+
+def departure() -> None:
+    pd.set_option("display.width", 200)
+    frame = departure_runs()
+    check_shared_history(frame)
+    print("shared history before 09:30: identical for every seed")
+    frame = pd.concat([frame, pd.DataFrame([readiness(r) for r in frame.itertuples()])], axis=1)
+    ref = frame[frame["departure"] == REFERENCE].set_index(["volume", "seed"])
+    check = pd.concat([capacity_check(frame, volume) for volume in ("V1", "V5")])
+    rows = []
+    for (volume, dep), g in frame.groupby(["volume", "departure"]):
+        g = g.set_index(["volume", "seed"])
+        r = ref.loc[g.index]
+        k, n = int(g["on_time"].sum()), len(g)
+        low, high = clopper_pearson(k, n)
+        ready = ((g["ready_s"] - THU) / 3600).to_numpy()
+        q50, q90 = quantile_ci(ready, 0.5), quantile_ci(ready, 0.9)
+        extra_in = g["unaff_late_thu_inside"] - r["unaff_late_thu_inside"]
+        row = {"volume": NAMES[volume], "departure": dep, "n": n, "on_time": k, "p": k / n,
+               "p_low": low, "p_high": high,
+               "order_on_time": g["order_on_time"].mean(),
+               "order_on_time_min": g["order_on_time"].min(),
+               "wait_min_mean": g["wait_min"].mean(), "wait_min_max": g["wait_min"].max(),
+               "ready_min": ready.min(), "ready_p50": q50[0], "ready_p50_low": q50[1],
+               "ready_p50_high": q50[2], "ready_p90": q90[0], "ready_p90_low": q90[1],
+               "ready_p90_high": q90[2], "ready_max": ready.max(),
+               "extra_late_thu_mean": (g["unaff_late_thu"] - r["unaff_late_thu"]).mean(),
+               "extra_late_thu_inside_mean": extra_in.mean(),
+               "extra_late_thu_inside_max": extra_in.max(),
+               "share_seeds_extra_late_inside": (extra_in > 0).mean(),
+               "extra_tard_min_inside_mean": (60 * (g["unaff_tard_h_thu_inside"]
+                                                    - r["unaff_tard_h_thu_inside"])).mean(),
+               "extra_tard_h_thu_mean": (g["unaff_tard_h_thu"] - r["unaff_tard_h_thu"]).mean()}
+        c = check[(check["volume"] == volume) & (check["departure"] == dep)]
+        if len(c):
+            sim = g.reset_index().set_index("seed").loc[c["seed"]]
+            spill = sim["unaff_late_thu_inside"].to_numpy() > r.reset_index().set_index(
+                "seed").loc[c["seed"], "unaff_late_thu_inside"].to_numpy()
+            row |= {"check_feasible_share": c["feasible"].mean(),
+                    "check_work_h": c["work_h"].mean(),
+                    "check_capacity_h": c["capacity_h"].mean(),
+                    "check_est_ready": c["est_ready_h"].mean(),
+                    "agreement": (c["feasible"].to_numpy() == sim["on_time"].to_numpy()).mean(),
+                    "check_slot_covered_share": c["slot_covered"].mean(),
+                    "sim_spill_share": spill.mean()}
+        rows.append(row)
+    table = pd.DataFrame(rows)
+    _write(table, "departure", index=False)
+    _write(check, "departure_capacity_check", index=False)
+    print(table.round(3).to_string(index=False))
+    departure_figure(table, frame, check)
+
+
+def departure_figure(table: pd.DataFrame, frame: pd.DataFrame, check: pd.DataFrame) -> None:
+    """Is the whole requested group ready in time (realistic volume)?"""
+    plt = _plt()
+    plt.rcParams.update({"font.size": 9.5, "axes.titlesize": 10, "legend.fontsize": 8.5})
+    candidates = sorted(set(frame["departure"]) - {REFERENCE})
+    s = table[table["volume"] == "realistic"].set_index("departure").loc[candidates]
+    figure, (left, right) = plt.subplots(1, 2, figsize=(7.0, 3.0),
+                                         gridspec_kw={"width_ratios": [1.15, 1]})
+    x = np.arange(len(candidates))
+    left.plot(x, 100 * s["check_feasible_share"], color=GREY, ls=":", lw=1.5,
+              label="Capacity check says feasible")
+    left.plot(x, 100 * s["order_on_time"], color=GREY, ls="-", lw=1.2, marker="s", ms=3.5,
+              label="Single orders on time")
+    left.errorbar(x, 100 * s["p"], yerr=[100 * (s["p"] - s["p_low"]), 100 * (s["p_high"] - s["p"])],
+                  color=BLUE, marker="o", ms=5, lw=1.8, capsize=3,
+                  label="Whole request ready (95 % CI)")
+    left.legend(loc="lower right", frameon=False, fontsize=8)
+    left.set_xticks(x, candidates)
+    left.set_xlabel("Requested departure")
+    left.set_ylabel("Share (%)")
+    left.set_ylim(0, 110)
+    left.grid(axis="y", color=GRID, lw=0.6)
+
+    g = frame[(frame["volume"] == "V1") & (frame["departure"] == candidates[0])]
+    ready = np.sort((g["ready_s"] - THU) / 3600)
+    right.step(ready, 100 * np.arange(1, len(ready) + 1) / len(ready), where="post",
+               color=BLUE, lw=1.8)
+    est = check[(check["volume"] == "V1") & (check["departure"] == candidates[0])][
+        "est_ready_h"].mean()
+    right.axvline(est, color=GREY, ls=":", lw=1.5)
+    right.text(est + 0.02, 88, "capacity\nestimate", color=GREY, fontsize=8)
+    for dep in candidates[:3:2]:
+        h, mm = map(int, dep.split(":"))
+        deadline = h + mm / 60 - 0.5
+        right.axvline(deadline, color=MUTED, lw=0.8, ls="--")
+        right.text(deadline + 0.02, 8, f"deadline for\n{dep}", fontsize=7.5, color=MUTED)
+    right.set_xlim(9.85, 11.35)
+    right.set_xticks([10, 10.5, 11], ["10:00", "10:30", "11:00"])
+    right.set_xlabel("Whole request picked at")
+    right.set_ylabel("Runs (%)")
+    right.set_ylim(0, 105)
+    right.grid(axis="y", color=GRID, lw=0.6)
+    figure.tight_layout()
+    _save(plt, figure, "final_part3")
+
+
+if __name__ == "__main__":
+    parts = {"validation": validation, "part2": part2, "departure": departure}
+    chosen = sys.argv[1:] or ["all"]
+    for name in (parts if chosen == ["all"] else chosen):
+        parts[name]()

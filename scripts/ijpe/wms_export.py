@@ -5,7 +5,7 @@ transport units per day, and its lists of disruption orders. Its content is
 described in docs/ijpe/data_audit.md; the data is confidential and never in
 git. Reading the workbook needs ``openpyxl``, which is not a casim
 dependency, so ``convert`` caches the sheets as parquet once
-(``scripts/ijpe/convert.py``); everything else reads the cache.
+(``scripts/ijpe/data.py``); everything else reads the cache.
 """
 
 from __future__ import annotations
@@ -73,7 +73,7 @@ def raw(sheet: str, cache: Path) -> pd.DataFrame:
     path = cache / f"{_slug(sheet)}.parquet"
     if not path.exists():
         raise FileNotFoundError(f"{path} missing; run `uv run --with openpyxl python -m "
-                                "scripts.ijpe.convert` first")
+                                "scripts.ijpe.data` first")
     return pd.read_parquet(path)
 
 
