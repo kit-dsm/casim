@@ -188,3 +188,18 @@ def test_stops_inside_a_tour_become_pauses_of_their_recorded_length():
     found, summary = stops(True)
     assert sorted(found) == [(150, 370), (559, 381)]
     assert (summary.stops_in_tours, summary.stop_s_in_tours) == (2, 751)
+
+
+def test_the_recorded_plan_keeps_assignment_tour_order_and_line_order(default):
+    # Historical replay (docs/ijpe/workforce_availability_audit.md, Section 14): each
+    # order on its recorded picker, a picker's tours in the order of their first
+    # recorded line (order 2 inside order 1 runs after it, not merged, not moved to
+    # the idle picker 1), and each tour's lines in recorded order (order 1: article
+    # 1 then 3).
+    picks, tours, _ = default
+    assert dict(zip(tours["order_ids"].astype(int), tours["picker_id"])) == {
+        1: 0, 2: 0, 3: 0, 4: 1}
+    assert tours[tours["picker_id"] == 0].sort_values("start")["order_ids"].astype(
+        int).tolist() == [1, 2, 3]
+    order_1 = picks[picks["order_id"] == 1].sort_values("pick_start")
+    assert order_1["article_id"].tolist() == [1, 3]

@@ -149,6 +149,8 @@ class Dispatch(Event):
             return []
         if resources.has_pending_departure(picker_id):
             duration = resources.make_departure_effective(picker_id, self.time)
+            if duration is None and state.truth is not None:
+                state.truth.end_shift(picker_id)     # a shift end, not a break
             return ([] if duration is None
                     else [PickerArrival(self.time + duration, picker_id)])
         queue = tours.queue(picker_id)

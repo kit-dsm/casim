@@ -266,6 +266,11 @@ trace-driven run, unchanged as a diagnostic):
 
 ## Capacity and staffing (system level)
 
+These runs use a pull policy (`decisions/pull.yaml`, today `EDDScheduler`), not
+the recorded assignment: they measure capacity under that policy, not the
+WMS's execution. The historical replay with recorded assignment, tour order and
+line sequence is in `docs/ijpe/workforce_availability_audit.md`, Section 13.
+
 The roster was the second input taken from the record. A picker's recorded
 departure is its last line, which depends on when the work ran out, and a
 login is not always one person. So the system-level validation takes only

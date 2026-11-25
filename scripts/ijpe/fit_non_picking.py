@@ -50,6 +50,7 @@ Prints aggregates only.
 from __future__ import annotations
 
 import json
+import sys
 from bisect import bisect_left
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
@@ -71,6 +72,7 @@ FIT_DIR = DATA / "non_picking"
 Interval = tuple[float, float]               # (start, end) in seconds
 QUANTITY_BOUNDS = (6, 12, 24)                # classes: <= 6, 7-12, 13-24, > 24 packages
 MIN_ORDER_LINES = 10                         # line samples of an order that estimates the order factor
+PARTNER_GAP_S = 5400.0                       # the partner removed pickers with gaps over 1.5 h
 
 
 def quantity_class(quantity: float, bounds: Sequence[int] = QUANTITY_BOUNDS) -> int:
@@ -103,6 +105,7 @@ class Observations:
     line_orders: list[int] = field(default_factory=list)            # the order of each line sample
     lines_bookkeeping: int = 0                # left out: hold another record, or overlap one outside
     lines_as_breaks: int = 0
+    first_lines_left_out: int = 0             # with first_lines=False: an order's first line
     # Every break found, also on picker-days that give no break sample:
     # (picker, start, duration). A WMS order holding one is stretched by it.
     break_spells: list[tuple[int, float, float]] = field(default_factory=list)
@@ -124,11 +127,14 @@ class Observations:
 
 
 def observe(replay: RecordedReplay, foreign: Mapping[int, Sequence[Interval]],
-            break_windows: Sequence[Interval], break_min_s: float) -> Observations:
+            break_windows: Sequence[Interval], break_min_s: float,
+            first_lines: bool = True) -> Observations:
     """Breaks, setups and line times of one recorded day.
 
     ``foreign`` holds, per picker, the intervals of its records outside the
-    replayed lines; they count as work.
+    replayed lines; they count as work. With ``first_lines`` False, an order's
+    first line gives no line sample: its recorded start repeats the previous
+    confirmation, so its duration holds time before the order.
     """
     network = replay.layout.layout_network
     matrix = network.distance_matrix
@@ -203,7 +209,7 @@ def observe(replay: RecordedReplay, foreign: Mapping[int, Sequence[Interval]],
                     pieces = _uncovered(reach, row.start_s, busy) if row.start_s > reach else []
                     step = walk(lines[k - 1].node, row.node)
                     reach = max(reach, row.end_s)
-                items.append(["line", pieces, step, row, bookkeeping(row), overlapping[t]])
+                items.append(["line", pieces, step, row, bookkeeping(row), overlapping[t], k == 0])
             end = max(r.end_s for r in lines)
             previous_end = end if previous_end is None else max(previous_end, end)
             previous_last = lines[-1]
@@ -240,13 +246,15 @@ def observe(replay: RecordedReplay, foreign: Mapping[int, Sequence[Interval]],
                 obs.clipped_setups += value < 0
                 obs.setups.append(max(0.0, value))
                 continue
-            _, _, step, row, bookkeeping, overlaps = item
+            _, _, step, row, bookkeeping, overlaps, first = item
             if overlaps:
                 continue
             if (n, None) in taken:
                 obs.lines_as_breaks += 1
             elif bookkeeping:
                 obs.lines_bookkeeping += 1
+            elif first and not first_lines:
+                obs.first_lines_left_out += 1
             else:
                 value = row.end_s - row.start_s + free - step
                 obs.clipped_lines += value < 0
@@ -360,6 +368,41 @@ def fit(days: Sequence[Observations], bounds: Sequence[int] = QUANTITY_BOUNDS) -
             "order_sd": order_sd}
 
 
+def break_draws(observed: Mapping[str, Observations], rosters: Mapping[str, Mapping]
+                ) -> dict[str, list[dict]]:
+    """The absences of the week's operational roster (scenarios/ijpe_week,
+    ``roster.breaks: drawn``), by day type (``saturday``, ``weekday``): per break
+    window, the share of logins present in it whose break spell (``break_spells``,
+    every login) is at most ``PARTNER_GAP_S``, and the (start, duration) of those
+    spells. A login with a longer spell is left out of the window: the partner
+    removed pickers with gaps over 1.5 h. Drawn one per window and picker, as the
+    fit excludes one spell per window from the pools, whether it lies in the
+    day's break slot or not."""
+    draws = {}
+    for kind in ("weekday", "saturday"):
+        days = [d for d in STUDY_DAYS if (pd.Timestamp(d).weekday() == 5) == (kind == "saturday")]
+        entries = []
+        for low, high in BREAK_WINDOWS:
+            samples, present = [], 0
+            for day in days:
+                spells = {}
+                for picker, start, duration in observed[day].break_spells:
+                    if low <= start < high:
+                        spells[picker] = (start, duration)
+                for picker, span in rosters[day].items():
+                    if _overlap(span, (low, high)) <= 0:
+                        continue
+                    if picker in spells and spells[picker][1] > PARTNER_GAP_S:
+                        continue
+                    present += 1
+                    if picker in spells:
+                        samples.append(list(spells[picker]))
+            entries.append({"window": [low, high], "share": len(samples) / present if present else 0.0,
+                            "samples": sorted(samples)})
+        draws[kind] = entries
+    return draws
+
+
 def calibrated_source(day: str) -> ScenarioSource:
     """The recorded day with the source settings of ``variants=calibrated``."""
     cfg = compose_scenario(SCENARIO, ["variants=calibrated"])
@@ -370,10 +413,33 @@ def calibrated_source(day: str) -> ScenarioSource:
     return ScenarioSource(DATA, day=day, **settings)
 
 
-def main() -> None:
+def without_first_lines() -> None:
+    """The leave-one-day-out fits without first-line samples, for the held-out test of
+    ``scripts/ijpe/order_holdout.py``; the fits of ``main`` stay as they are."""
+    directory = DATA / "non_picking_without_first_lines"
+    directory.mkdir(parents=True, exist_ok=True)
     observed = {}
     for day in STUDY_DAYS:
         source = calibrated_source(day)
+        observed[day] = observe(source.replay, foreign_records(source), BREAK_WINDOWS,
+                                BREAK_MIN_S, first_lines=False)
+        print(f"{day}: first-line samples left out {observed[day].first_lines_left_out}, "
+              f"line samples {len(observed[day].lines)}")
+    for day in STUDY_DAYS:
+        result = fit([observed[other] for other in STUDY_DAYS if other != day])
+        (directory / f"{day}.json").write_text(json.dumps(result))
+        print(f"fit for {day}: order factor sd {result['order_sd']:.3f}, line means "
+              f"{[round(float(np.mean(c)), 1) for c in result['line_s']]}")
+
+
+def main() -> None:
+    if "--without-first-lines" in sys.argv:
+        without_first_lines()
+        return
+    observed, rosters = {}, {}
+    for day in STUDY_DAYS:
+        source = calibrated_source(day)
+        rosters[day] = source.replay.roster()
         observed[day] = observe(source.replay, foreign_records(source), BREAK_WINDOWS, BREAK_MIN_S)
         o = observed[day]
         hours = {k: round(v / 3600, 1) for k, v in o.non_picking_s().items()}
@@ -392,6 +458,12 @@ def main() -> None:
     # The week (scenarios/ijpe_week) is an experiment, not a validation: one fit
     # on all six days.
     week = fit([observed[day] for day in STUDY_DAYS])
+    # The break of every login and window as found (also on picker-days with
+    # overlapping orders): the recorded breaks of the week's roster
+    # (scenarios/ijpe_week, roster.breaks=recorded); logins numbered per day by first line.
+    week["break_spells"] = {day: [list(s) for s in observed[day].break_spells]
+                            for day in STUDY_DAYS}
+    week["break_draws"] = break_draws(observed, rosters)
     (FIT_DIR / "week.json").write_text(json.dumps(week))
     print(f"fit for the week: setup mean {np.mean(week['setup_s']):.0f} s, line means "
           f"{[round(float(np.mean(c)), 1) for c in week['line_s']]}")

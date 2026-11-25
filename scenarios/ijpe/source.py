@@ -154,22 +154,39 @@ class ScenarioSource:
                  setup_in_gap: bool = False,
                  presence: str = "shift", due_plan: str | None = None,
                  stops_in_tours: bool = False, non_picking: str = "recorded",
-                 breaks=None, seed: int = 0, extra_pickers: int = 0):
+                 breaks=None, seed: int = 0, extra_pickers: int = 0, fit: str | None = None,
+                 workers: str | None = None):
         """``non_picking`` (time a picker is present and not picking):
 
         - ``recorded``: the recorded pauses (and with ``stops_in_tours`` the
           stops) over the threshold, as timed departures (the trace-driven
           diagnostic);
         - ``fitted``: breaks, tour setup and line time from the day's fit
-          (``data/non_picking/<day>.json``), drawn with ``seed``;
+          (``data/non_picking/<day>.json``, or ``fit`` relative to the data
+          directory, for example ``non_picking/week.json``), drawn with ``seed``;
           ``breaks`` as a list of ``[start_s, end_s]`` replaces the fitted
           breaks by the same breaks for every picker (a shared roster);
+          ``breaks: recorded`` gives each login the break spells the fit found
+          on the day (``break_spells``, which only ``week.json`` holds). In an
+          anchored run (``pause_threshold_s`` null) every tour is held to its
+          recorded start and there are no breaks; only the times are fitted
+          (the historical replay of docs/ijpe/workforce_availability_audit.md);
         - ``fixed``: the ``breaks`` list for every picker, with the
           deterministic setup and pick times.
 
         ``extra_pickers``: pickers added to the logins (present from the
         shift start or the median arrival, never leaving); needs presence
         ``shift`` or ``arrival``.
+
+        ``workers``: a file relative to the data directory holding, per day,
+        order -> worker (a login number of the day). Such an order is executed
+        by that login's picker instead of its own login's, in the worker's
+        recorded tour order (the physical-stream reconstruction of
+        ``scripts/ijpe/physical_streams.py``). The recorded login of every
+        order stays in ``login_by_order``. A worker numbered past the zone
+        logins is a login of the day with records outside the zone only (part
+        of the partner's count); it becomes a picker of its own, present from
+        its first such order.
         """
         if non_picking not in NON_PICKING:
             raise ValueError(f"unknown IJPE non-picking time: {non_picking}")
@@ -195,7 +212,21 @@ class ScenarioSource:
             raise ValueError("an order belongs to several stores")
         self.customer_by_order = lines.groupby("order")["customer"].first().to_dict()
         picker_ids = {picker: index for index, picker in enumerate(lines["picker"].unique())}
-        rows = [RecordedRow(picker=picker_ids[line.picker], order=int(line.order),
+        self.login_by_order = {int(line.order): picker_ids[line.picker] for line in lines.itertuples()}
+        worker_by_order = dict(self.login_by_order)
+        if workers:
+            given = json.loads((data_dir / workers).read_text()).get(self.day, {})
+            # A worker numbered from len(picker_ids) on is a login of the day
+            # without zone lines (records outside the zone only); such workers
+            # get the next picker numbers, in the order of their numbers.
+            outside = sorted({int(w) for w in given.values() if int(w) >= len(picker_ids)})
+            renumber = {w: len(picker_ids) + k for k, w in enumerate(outside)}
+            for order, worker in given.items():
+                if int(order) not in worker_by_order or int(worker) < 0:
+                    raise ValueError(f"workers: order {order} or worker {worker} is not of {self.day}")
+                worker_by_order[int(order)] = renumber.get(int(worker), int(worker))
+        self.worker_by_order = worker_by_order
+        rows = [RecordedRow(picker=worker_by_order[int(line.order)], order=int(line.order),
                             article=int(line.article), quantity=int(line.quantity),
                             node=line.node, start_s=(line.start - midnight).total_seconds(),
                             end_s=(line.end - midnight).total_seconds())
@@ -220,20 +251,28 @@ class ScenarioSource:
         n = len(self.replay.pickers)
         self.extra_pickers = {n + k: (arrival, last) for k in range(int(extra_pickers))}
         self.pickers = [*self.replay.pickers, *self.extra_pickers]
-        fixed_breaks = None if breaks is None else [
+        fixed_breaks = None if breaks is None or breaks == "recorded" else [
             (picker, float(start), float(end) - float(start))
             for start, end in breaks for picker in self.pickers]
+        if breaks == "recorded" and non_picking != "fitted":
+            raise ValueError("breaks recorded go with non_picking fitted")
         if non_picking == "fixed":
             self.replay.absences = fixed_breaks
         elif non_picking == "fitted":
-            if pause_threshold_s is None:
-                raise ValueError("fitted non-picking time needs a chained run (a pause threshold)")
-            path = data_dir / "non_picking" / f"{self.day}.json"
+            if pause_threshold_s is None and breaks is not None:
+                raise ValueError("an anchored run has no breaks (each tour waits for its start)")
+            path = data_dir / (fit if fit else f"non_picking/{self.day}.json")
             if not path.exists():
                 raise ValueError(f"{path} is missing: python -m scripts.ijpe.fit_non_picking")
             self._fit = json.loads(path.read_text())
-            self.replay.absences = (fixed_breaks if fixed_breaks is not None else draw_breaks(
-                self._fit, {**roster, **self.extra_pickers}, self.seed, _day_key(self.day)))
+            if pause_threshold_s is None:
+                self.replay.absences = None
+            elif breaks == "recorded":
+                self.replay.absences = [(int(p), float(a), float(d))
+                                        for p, a, d in self._fit["break_spells"][self.day]]
+            else:
+                self.replay.absences = (fixed_breaks if fixed_breaks is not None else draw_breaks(
+                    self._fit, {**roster, **self.extra_pickers}, self.seed, _day_key(self.day)))
 
     def initial_state(self) -> SimWarehouseDomain:
         self._domain = self.replay.domain()

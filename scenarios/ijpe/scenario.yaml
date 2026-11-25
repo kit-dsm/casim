@@ -24,5 +24,7 @@ source:
   breaks: null                 # [[start_s, end_s], ...]: the same breaks for every picker (fixed; with fitted a shared roster)
   seed: 0                      # replication seed of fitted non-picking time
   extra_pickers: 0             # pickers added to the logins (staffing sensitivity; presence shift or arrival)
+  fit: null                    # fitted: another fit file, e.g. non_picking/week.json (default: the day's leave-one-out fit)
+  workers: null                # per day order -> worker login (scripts/ijpe/physical_streams.py); null: each order on its login
   presence: shift              # recorded: arrive at the first tour, leave after the last line
   due_plan: null                # fixed_dispatch: synthetic store slot minus 30 min staging

@@ -1,0 +1,131 @@
+<div id="tour-five-simple">
+  <style>
+    #tour-five-simple { color: var(--foreground); }
+    #tour-five-simple h2 { margin: 0 0 .3rem; }
+    #tour-five-simple .subtitle { margin: 0 0 .65rem; color: var(--muted-foreground); }
+    #tour-five-simple .steps { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .55rem; }
+    #tour-five-simple .event { margin: 0 0 .35rem; font-weight: 500; }
+    #tour-five-simple .map { display: block; width: 100%; }
+    #tour-five-simple .warehouse-line { stroke: var(--border); stroke-width: 1.5; fill: none; }
+    #tour-five-simple .axis-label { fill: var(--muted-foreground); font-size: 12px; }
+    #tour-five-simple .map-label { fill: var(--foreground); font-size: 12px; font-weight: 500; }
+    #tour-five-simple .map-detail { fill: var(--muted-foreground); font-size: 12px; }
+    #tour-five-simple .shelf { fill: var(--background); stroke: var(--destructive); stroke-width: 4; }
+    #tour-five-simple .picker { fill: var(--background); stroke: var(--viz-series-1); stroke-width: 5; }
+    #tour-five-simple .picker-letter { fill: var(--foreground); font-size: 12px; font-weight: 500; }
+    #tour-five-simple .results { margin-top: .55rem; }
+    #tour-five-simple .results .card h3 { margin: 0 0 .35rem; }
+    #tour-five-simple .result-line { margin: .16rem 0; }
+    #tour-five-simple .result-label { color: var(--muted-foreground); }
+    #tour-five-simple .decision { margin: .4rem 0 0; font-weight: 500; }
+    #tour-five-simple .explanation { margin: .55rem 0 0; }
+    #tour-five-simple .provenance { margin: .45rem 0 0; color: var(--muted-foreground); }
+  </style>
+
+  <h2>Order 10 arrives after its shelf was passed</h2>
+  <p class="subtitle">Instance 1 · tour 5 · one picker · select an event</p>
+  <div class="steps viz-controls" aria-label="Replay events">
+    <button type="button" class="btn" data-step="0" aria-pressed="false">1 Tour starts</button>
+    <button type="button" class="btn" data-step="1" aria-pressed="false">2 Shelf passed</button>
+    <button type="button" class="btn" data-step="2" aria-pressed="true">3 Order 10 arrives</button>
+    <button type="button" class="btn" data-step="3" aria-pressed="false">4 Order 11 arrives</button>
+  </div>
+  <p class="event" data-event aria-live="polite"></p>
+  <svg class="map" data-map role="img" aria-label="Warehouse with picker and order 10 shelf"></svg>
+
+  <div class="results viz-grid" aria-label="Recorded order assignments">
+    <div class="card">
+      <h3>Original simulator</h3>
+      <div data-original></div>
+    </div>
+    <div class="card">
+      <h3>CASIM</h3>
+      <div data-casim></div>
+    </div>
+  </div>
+  <p class="explanation" data-explanation aria-live="polite"></p>
+  <p class="provenance text-small">Order arrivals and batch assignments are recorded. The marked picker position is reconstructed from the forward route; the original run has no continuous position trace.</p>
+
+  <script>
+    (() => {
+      const root = document.getElementById('tour-five-simple');
+      const svg = root.querySelector('[data-map]');
+      const steps = [
+        {
+          t:'04:08.515', event:'Tour 5 starts with order 8.', picker:[0,0],
+          shelf:'Order 10 has not arrived',
+          original:{tour:'O8', buffer:'empty', decision:'O10 not arrived'},
+          casim:{tour:'O8', buffer:'empty', decision:'O10 not arrived'},
+          explanation:'Both simulations begin tour 5 with the same order.'
+        },
+        {
+          t:'04:24.515', event:'The picker passes shelf (2,13). Order 10 has not arrived yet.', picker:[2,13],
+          shelf:'Passed now',
+          original:{tour:'O8', buffer:'O9', decision:'O10 not arrived'},
+          casim:{tour:'O8', buffer:'O9', decision:'O10 not arrived'},
+          explanation:'The shelf is visited once on this forward S-Shape route. The return path does not visit it again.'
+        },
+        {
+          t:'04:55.767', event:'Order 10 arrives 31.25 seconds after its shelf was passed.', picker:[5,6.252],
+          shelf:'Passed 31.25 s ago',
+          original:{tour:'O8 + O10', buffer:'O9', decision:'O10 inserted into tour 5'},
+          casim:{tour:'O8', buffer:'O9 + O10', decision:'O10 waits for the next tour'},
+          explanation:'The original code calculates (4,6) from its reversed route and treats the shelf as remaining. That is a calculated value, not a second physical picker. No backtrack is modelled.'
+        },
+        {
+          t:'04:56.366', event:'Order 11 arrives; the order 10 assignment remains different.', picker:[5,6.851],
+          shelf:'Already passed',
+          original:{tour:'O8 + O10', buffer:'O9 + O11', decision:'O10 remains on tour 5'},
+          casim:{tour:'O8', buffer:'O9 + O10 + O11', decision:'O10 remains buffered'},
+          explanation:'The different decisions carry into the next tour: original [O9, O11], CASIM [O9, O10, O11].'
+        }
+      ];
+      let selected = 2;
+      const text = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      function drawMap(step) {
+        const width = Math.max(300,Math.round(svg.getBoundingClientRect().width));
+        const height = Math.max(255,Math.min(310,Math.round(width*.52)));
+        const x1 = 68, x8 = width-32, top = 22, bottom = height-35;
+        const xy = n => [x1+(n[0]-1)*(x8-x1)/7,bottom-n[1]*(bottom-top)/17];
+        const pt = n => xy(n).map(v=>v.toFixed(1)).join(',');
+        let warehouse = '';
+        for(let aisle=1;aisle<=8;aisle++) warehouse += `<path class="warehouse-line" d="M${pt([aisle,0])} L${pt([aisle,17])}"/>`;
+        for(const y of [0,17]) warehouse += `<path class="warehouse-line" d="M${pt([1,y])} L${pt([8,y])}"/>`;
+        const aisleLabels = [1,2,3,4,5,6,7,8].map(a=>`<text class="axis-label" x="${xy([a,0])[0]}" y="${height-8}" text-anchor="middle">${a}</text>`).join('');
+        const shelf=xy([2,13]), picker=xy(step.picker);
+        const shelfLabelX = shelf[0]+15;
+        const pickerAtShelf = Math.abs(picker[0]-shelf[0])<2 && Math.abs(picker[1]-shelf[1])<2;
+        const pickerLabelX = pickerAtShelf ? picker[0]+18 : Math.min(width-72,picker[0]+17);
+        const pickerLabelY = pickerAtShelf ? picker[1]+28 : picker[1]-13;
+        svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
+        svg.setAttribute('height',String(height));
+        svg.innerHTML = `<title>Picker at ${step.picker.map(v=>v.toFixed(2)).join(', ')} at ${step.t}</title>`+
+          `<desc>One large blue P shows the picker on the reconstructed forward route. The red ring marks order 10's shelf.</desc>`+
+          warehouse+aisleLabels+
+          `<circle class="shelf" cx="${shelf[0]}" cy="${shelf[1]}" r="${pickerAtShelf?19:10}"/>`+
+          `<text class="map-label" x="${shelfLabelX}" y="${shelf[1]-15}">O10 shelf</text>`+
+          `<text class="map-detail" x="${shelfLabelX}" y="${shelf[1]+15}">${text(step.shelf)}</text>`+
+          `<circle class="picker" cx="${picker[0]}" cy="${picker[1]}" r="13"/>`+
+          `<text class="picker-letter" x="${picker[0]}" y="${picker[1]+4}" text-anchor="middle">P</text>`+
+          `<text class="map-label" x="${pickerLabelX}" y="${pickerLabelY}">PICKER</text>`;
+      }
+      function resultHtml(result) {
+        return `<p class="result-line"><span class="result-label">On tour 5: </span>${text(result.tour)}</p>`+
+          `<p class="result-line"><span class="result-label">Waiting buffer: </span>${text(result.buffer)}</p>`+
+          `<p class="decision">${text(result.decision)}</p>`;
+      }
+      function render() {
+        const step=steps[selected];
+        root.querySelectorAll('[data-step]').forEach(button=>button.setAttribute('aria-pressed',String(Number(button.dataset.step)===selected)));
+        root.querySelector('[data-event]').textContent=`${step.t} · ${step.event}`;
+        root.querySelector('[data-original]').innerHTML=resultHtml(step.original);
+        root.querySelector('[data-casim]').innerHTML=resultHtml(step.casim);
+        root.querySelector('[data-explanation]').textContent=step.explanation;
+        drawMap(step);
+      }
+      root.querySelectorAll('[data-step]').forEach(button=>button.addEventListener('click',()=>{selected=Number(button.dataset.step);render();}));
+      new ResizeObserver(render).observe(svg);
+      render();
+    })();
+  </script>
+</div>

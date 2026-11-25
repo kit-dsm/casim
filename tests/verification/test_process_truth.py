@@ -94,3 +94,23 @@ def test_no_decision_snapshot_carries_the_truth(tmp_path):
     for name, adapter in sim.state_adapters.items():
         snapshot = adapter.transform_state(sim.state, name, "OBRSP")
         assert snapshot.truth is None
+
+
+def test_first_setup_per_shift_restarts_after_a_shift_end_and_keeps_the_draws():
+    def setups(per_shift, ends_after):
+        truth = ProcessTruth(setup_s={0: (215.0, 100.0, 200.0, 300.0)}, first_setup_s=215.0,
+                             first_setup_per_shift=per_shift)
+        out = []
+        for k in range(5):
+            if k in ends_after:
+                truth.end_shift(0)
+            out.append(truth.setup(0))
+        return out
+    # Identity (the default): only the resource's first setup is the first setup.
+    assert setups(False, {2}) == [215.0, 100.0, 200.0, 300.0, None]
+    # Per shift: a shift end makes the next setup the first one; the draw it would
+    # have taken (200) moves to the setup after it.
+    assert setups(True, {2}) == [215.0, 100.0, 215.0, 200.0, 300.0]
+    assert setups(True, {2, 4}) == [215.0, 100.0, 215.0, 200.0, 215.0]
+    # A shift end before any setup: the first setup is the resource's own first.
+    assert setups(True, {0}) == [215.0, 100.0, 200.0, 300.0, None]

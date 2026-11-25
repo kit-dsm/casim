@@ -118,3 +118,136 @@ def test_an_unknown_disruption_and_a_leftover_exogenous_block_are_refused(data):
         _week(data, {"x": {"type": "earthquake"}})
     with pytest.raises(ValueError, match="not a configuration key"):
         check(OmegaConf.create({"source": {"name": "local"}, "exogenous": {}}))
+
+
+def test_recorded_presence_takes_the_logins_spans_and_their_breaks(data):
+    # Login "b" starts first on Monday, so it is picker 0; "a" is picker 1.
+    (data / "lines.csv").write_text(
+        "order_id,article,quantity,x,y,picker,start,end,row\n"
+        f"1,10,5,{A[0]},{A[1]},a,2026-04-13 06:00:00.000000,2026-04-13 06:01:00.000000,3\n"
+        f"1,11,30,{B[0]},{B[1]},a,2026-04-13 06:01:00.000000,2026-04-13 12:00:00.000000,4\n"
+        f"2,10,2,{A[0]},{A[1]},b,2026-04-13 05:50:00.000000,2026-04-13 09:00:00.000000,1\n"
+        f"3,12,7,{B[0]},{B[1]},a,2026-04-14 07:00:00.000000,2026-04-14 13:00:00.000000,2\n"
+        f"4,10,1,{A[0]},{A[1]},a,2026-04-14 07:10:00.000000,2026-04-14 07:20:00.000000,5\n",
+        encoding="utf-8")
+    fit = json.loads((data / "fit.json").read_text())
+    fit["break_spells"] = {"2026-04-13": [[1, 8.0 * H, 1800.0]], "2026-04-14": []}
+    (data / "fit.json").write_text(json.dumps(fit), encoding="utf-8")
+    source = source_class("local", WEEK)(
+        data, epoch="2026-04-13", tables=".", pickers=PICKERS,
+        roster={"days": ["2026-04-13", "2026-04-14"], "shift": ["05:30", "14:30"],
+                "pickers": [2, 1], "presence": "recorded", "breaks": "recorded"},
+        due_dates={"hours": HOURS, "staging_minutes": 30, "attribute": "customer"},
+        times={"fit": "fit.json", "seed": 3, "first_setup_s": 215}, disruptions={})
+    source.initial_state()
+    events = list(source.events())
+    presence = sorted((e.time, type(e).__name__, e.picker_id, getattr(e, "duration", None))
+                      for e in events if isinstance(e, (PickerArrival, PickerDeparture)))
+    assert presence == [
+        ((5 + 50 / 60) * H - 215, "PickerArrival", 0, None),
+        (6 * H - 215, "PickerArrival", 1, None),
+        (8 * H, "PickerDeparture", 1, 1800.0),
+        (9 * H, "PickerDeparture", 0, None),
+        (12 * H, "PickerDeparture", 1, None),
+        (31 * H - 215, "PickerArrival", 0, None),
+        (37 * H, "PickerDeparture", 0, None)]
+    with pytest.raises(ValueError, match="need presence recorded"):
+        source_class("local", WEEK)(
+            data, epoch="2026-04-13", tables=".", pickers=PICKERS,
+            roster={"days": ["2026-04-13"], "shift": ["05:30", "14:30"], "pickers": [1],
+                    "breaks": "recorded"},
+            due_dates={"hours": HOURS, "staging_minutes": 30, "attribute": "customer"},
+            times={"fit": "fit.json", "seed": 3}, disruptions={}).initial_state()
+
+
+def test_second_streams_are_the_overlaps_in_which_two_orders_confirm():
+    from scenarios.ijpe_week.source import second_streams
+    import pandas as pd
+    lines = pd.DataFrame({
+        "picker": ["a"] * 6, "order_id": ["1", "1", "1", "2", "2", "3"],
+        # Order 1 open 0-100; order 2 open 40-80 and confirms inside: one further person
+        # from 40 to 80. Order 3 opens at 90 and confirms only at 120 (after order 1 is
+        # done), so its overlap 90-100 is not a second stream.
+        "s": [0.0, 30.0, 70.0, 40.0, 60.0, 90.0], "e": [30.0, 70.0, 100.0, 60.0, 80.0, 120.0]})
+    assert second_streams(lines) == [(40.0, 80.0)]
+
+
+def test_a_break_list_applies_to_the_pickers_present_and_streams_add_pickers(data):
+    (data / "lines.csv").write_text(
+        "order_id,article,quantity,x,y,picker,start,end,row\n"
+        f"1,10,5,{A[0]},{A[1]},a,2026-04-13 06:00:00.000000,2026-04-13 07:00:00.000000,1\n"
+        f"1,11,30,{B[0]},{B[1]},a,2026-04-13 07:00:00.000000,2026-04-13 08:30:00.000000,2\n"
+        f"1,12,7,{A[0]},{A[1]},a,2026-04-13 08:30:00.000000,2026-04-13 12:00:00.000000,6\n"
+        f"2,10,2,{A[0]},{A[1]},a,2026-04-13 08:00:00.000000,2026-04-13 08:40:00.000000,3\n"
+        f"2,11,3,{B[0]},{B[1]},a,2026-04-13 08:40:00.000000,2026-04-13 09:00:00.000000,7\n"
+        f"3,12,7,{B[0]},{B[1]},b,2026-04-14 10:00:00.000000,2026-04-14 13:00:00.000000,4\n"
+        f"4,10,1,{A[0]},{A[1]},b,2026-04-14 13:00:00.000000,2026-04-14 13:10:00.000000,5\n",
+        encoding="utf-8")
+    source = source_class("local", WEEK)(
+        data, epoch="2026-04-13", tables=".", pickers=PICKERS,
+        roster={"days": ["2026-04-13", "2026-04-14"], "shift": ["05:30", "14:30"],
+                "pickers": [1, 1], "presence": "recorded", "second_streams": True,
+                "breaks": [["08:50", "09:15"]]},
+        due_dates={"hours": HOURS, "staging_minutes": 30, "attribute": "customer"},
+        times={"fit": "fit.json", "seed": 3, "first_setup_s": 215}, disruptions={})
+    source.initial_state()
+    presence = sorted((e.time, type(e).__name__, e.picker_id, getattr(e, "duration", None))
+                      for e in source.events() if isinstance(e, (PickerArrival, PickerDeparture)))
+    assert presence == [
+        (6 * H - 215, "PickerArrival", 0, None),
+        (8 * H - 215, "PickerArrival", 1, None),           # order 2 under login a
+        (8 * H + 50 * 60, "PickerDeparture", 0, 1500.0),   # the break of the login present
+        (9 * H, "PickerDeparture", 1, None),
+        (12 * H, "PickerDeparture", 0, None),
+        (34 * H - 215, "PickerArrival", 0, None),          # Tuesday: arrives after the break
+        (37 * H + 600, "PickerDeparture", 0, None)]
+
+
+def test_per_day_picker_ids_give_every_picker_day_the_first_setup(data):
+    def week(ids):
+        source = source_class("local", WEEK)(
+            data, epoch="2026-04-13", tables=".", pickers=PICKERS,
+            roster={"days": ["2026-04-13", "2026-04-14"], "shift": ["05:30", "14:30"],
+                    "pickers": [2, 1], "breaks": [], "picker_ids": ids},
+            due_dates={"hours": HOURS, "staging_minutes": 30, "attribute": "customer"},
+            times={"fit": "fit.json", "seed": 3, "first_setup_s": 215}, disruptions={})
+        domain = source.initial_state()
+        return domain, [e for e in source.events() if isinstance(e, PickerArrival)]
+
+    domain, arrivals = week("per_week")
+    # The same resource on both days: its setups run over the week, so Tuesday's
+    # first tour would take its second setup, a pool draw.
+    assert [(e.time // (24 * H), e.picker_id) for e in arrivals] == [(0, 0), (0, 1), (1, 0)]
+    domain, arrivals = week("per_day")
+    assert [(e.time // (24 * H), e.picker_id) for e in arrivals] == [(0, 0), (0, 1), (1, 2)]
+    assert all(domain.truth.setup_s[e.picker_id][0] == 215 for e in arrivals)
+
+
+@pytest.mark.parametrize("ids", ["per_week", "per_day"])
+def test_every_picker_day_starts_with_the_first_setup_when_set_per_shift(data, tmp_path, ids):
+    """A whole two-day run: with times.first_setup_per shift every picker-day's first
+    tour takes the 215 s first setup, also when the resource is reused (per_week);
+    with the default (identity) a reused resource's second day takes a pool draw."""
+    import pandas as pd
+    from casim.run import compose_scenario, run
+
+    def first_setups(per):
+        out = tmp_path / f"{ids}_{per}"
+        cfg = compose_scenario(WEEK, [
+            f"source.tables={data.as_posix()}", f"source.times.fit={(data / 'fit.json').as_posix()}",
+            "source.epoch=2026-04-13", "source.pickers.count=3",
+            "source.roster.days=[2026-04-13,2026-04-14]", "source.roster.pickers=[2,1]",
+            f"+source.roster.picker_ids={ids}", f"+source.times.first_setup_per={per}",
+            "source.roster.groups={}", "source.disruptions={}"], out)
+        run(cfg)
+        tours = pd.read_csv(out / "facts" / "tours.csv")
+        tours["day"] = (tours["start"] // (24 * H)).astype(int)
+        return tours.sort_values("start").groupby(["day", "picker_id"])["setup"].first()
+
+    shift = first_setups("shift")
+    assert (shift == 215.0).all(), shift
+    identity = first_setups("identity")
+    if ids == "per_week":
+        assert identity.loc[0].eq(215.0).all() and identity.loc[1].isin([100.0, 300.0]).all()
+    else:
+        assert (identity == 215.0).all()

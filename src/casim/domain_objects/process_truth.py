@@ -32,12 +32,21 @@ class ProcessTruth:
     the order, in position order; lines with the same key take them in turn.
     ``setup_s``: per picker the seconds of its first, second, ... setup.
     A line or setup not given here takes the resource's time model.
+
+    ``first_setup_per_shift``: a picker's first setup after a shift end
+    (``end_shift``) takes ``first_setup_s`` instead of its next setup, which stays
+    for the setup after it; so with one resource per picker over several shifts
+    every shift begins with the first setup. Off (the default), only the first
+    setup of the resource is ``first_setup_s``.
     """
 
     line_s: Mapping[LineKey, tuple[float, ...]] = field(default_factory=dict)
     setup_s: Mapping[int, tuple[float, ...]] = field(default_factory=dict)
+    first_setup_s: float | None = None
+    first_setup_per_shift: bool = False
     _lines_taken: dict[LineKey, int] = field(default_factory=dict, init=False, repr=False)
     _setups_taken: dict[int, int] = field(default_factory=dict, init=False, repr=False)
+    _new_shift: set[int] = field(default_factory=set, init=False, repr=False)
 
     def pick(self, pick) -> float | None:
         """Seconds of the line ``pick`` (order_number, article_id, amount), or None."""
@@ -49,8 +58,18 @@ class ProcessTruth:
         self._lines_taken[key] = taken + 1
         return float(times[taken % len(times)])
 
+    def end_shift(self, picker_id: int) -> None:
+        """The picker's shift ended: with ``first_setup_per_shift`` its next setup is
+        the first setup."""
+        if self.first_setup_per_shift and self.first_setup_s is not None:
+            self._new_shift.add(picker_id)
+
     def setup(self, picker_id: int) -> float | None:
         """Seconds of the picker's next setup, or None."""
+        if picker_id in self._new_shift:
+            self._new_shift.discard(picker_id)
+            if self._setups_taken.get(picker_id, 0) > 0:
+                return float(self.first_setup_s)
         times = self.setup_s.get(picker_id)
         taken = self._setups_taken.get(picker_id, 0)
         if not times or taken >= len(times):
@@ -122,4 +141,4 @@ def drawn(model: EmpiricalProcessingTimes, seed: int, key: int, orders: Iterable
         uniforms = np.random.default_rng([seed, key, 2, int(picker)]).random(len(orders))
         setup_s[picker] = (float(first_setup_s),
                            *(float(setups[int(u * len(setups))]) for u in uniforms))
-    return ProcessTruth(line_s=line_s, setup_s=setup_s)
+    return ProcessTruth(line_s=line_s, setup_s=setup_s, first_setup_s=float(first_setup_s))

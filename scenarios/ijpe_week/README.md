@@ -24,9 +24,16 @@ Parameters under `source` in `scenario.yaml`, produced by `source.py`:
 
 - `roster`: every day 05:30 to 14:30, 12, 13, 14, 16, 13 and 4 pickers: the
   record's picker-hours per day divided by the 9-hour shift (the record has
-  21, 17, 16, 19, 15 and 7 logins, many present for part of the day). No
-  separate breaks: the picker-hours already contain the recorded, staggered
-  breaks; change them here;
+  21, 17, 16, 19, 15 and 7 logins, many present for part of the day), without
+  breaks. This is not time-consistent: the picker-hours contain the breaks once
+  and the fitted times exclude them, so the roster turns about 110 h of
+  breaks into working time (`docs/ijpe/workforce_availability_audit.md`).
+  The proposed operational roster is `roster.presence: groups` (the partner's
+  pickers who work in aisles 1 to 8, by planned start, all to 14:30, listed in
+  `roster.groups`) with `roster.breaks: drawn` (one absence per break window
+  from the zone's recorded break spells) and `roster.pickers: [21, 17, 16, 19,
+  15, 7]`; `presence: recorded` with `breaks: recorded` is the trace diagnostic;
+  change them here;
 - `due_dates`: the synthetic dispatch plan (`docs/ijpe/departure_fallback.md`):
   a store's slot at 10, 12, 14 or 16 h minus 30 minutes of staging;
 - `times`: each order line's and setup's time drawn from the fit with

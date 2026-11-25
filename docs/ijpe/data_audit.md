@@ -90,6 +90,41 @@ from the data in its outcome (one order per store-day and zone), but not its
 exceptions; modelling the batching would need a rule the export does not
 contain, and can only be calibrated against the inferred tours.
 
+### The split rule and its exceptions (2026-11-22)
+
+**Rule.** One order per store, pick date and zone (area 1, 7 or 10). 1,456
+of 1,525 orders lie in one area; every order spanning several areas is its
+store-day's only order. Store-days with lines in areas 1 and 7 are split in
+373 of 383 cases.
+
+**Exception 1: one order over several areas (69 store-days).** 56 of them
+cover areas 1, 7 and 10: a store-day that touches aisle 10 is mostly kept as
+one order. They are small (median 38 lines against 95 for split store-days),
+but size alone does not separate them: the best threshold (32 lines, or a
+package volume of 552) misclassifies 54 (49) of the 541 multi-area
+store-days. Three small customer groups (by customer number range) get one
+order far more often than the two main store groups, and 23 stores are
+merged on some days and split on others. The rule behind this exception is
+not in the export; the partner is asked.
+
+**Exception 2: several orders in one zone (16 store-days).** Almost all are
+orders of one to three lines beside a regular zone order. The first six
+digits of an order number are its creation date (YYMMDD); 64 orders were
+created a day or more before their pick date, and in 10 of the 16 store-days
+the small order was created on an earlier day than the main one. These are
+add-on or carried orders the WMS does not merge, not a split rule.
+
+**No batching rule.** Besides the missing batch key (table above), orders a
+picker holds open together share nothing that a rule would group by. In the
+271 pairs of orders of one picker overlapping by more than 60 s, 0.4 % are
+of the same store and 96 % of the same main area, against 0.1 % and 94 % for
+random pairs of orders of the same picker-day; their order numbers are no
+closer (median distance 420 against 564). Interleaving is a habit of a few
+pickers: the median picker never overlaps orders, five pickers hold 43 % of
+the overlapping orders, and about a third of orders started between 6:00
+and 10:00 overlap another, against less than a fifth later. The WMS rule is
+one order per tour; the interleaved tours are picker behaviour.
+
 ## R0.1 Inventory
 
 ### Workbook
@@ -378,6 +413,46 @@ date:
 
 (The pivot counts by booking date and so reports 837.2, 943.8, 902.2 and 275.6
 TU for 14 to 17 April.)
+
+### Load carriers: type, count, loading and stacking (2026-11-23)
+
+From the export's carrier columns (PALNR, LHM_TYP) joined with the partner's
+article file (package length, width, height and weight for all articles);
+packages per line are line weight over package weight (Section B of
+`docs/ijpe/scenarios.md`). Type 39 is read as roll container and 40 as pallet
+(unconfirmed, Section B).
+
+**Carrier type is a property of the store.** Of the stores with at least
+three orders, 91 never get a pallet and 94 always do. In area 7, the store's
+other orders predict whether an order uses a pallet in 86 % of orders
+(leave-one-out), the best threshold on order volume in 67 %. One smaller
+store group is served almost only with roll containers. The 254 orders with
+both types are mostly large orders of pallet stores topped up with a roll
+container. Why a store gets one type (ramp, access) is not recorded.
+
+**Carrier count follows from weight.** For orders on one type, the number of
+carriers is ⌈order weight / 460 kg⌉ for roll containers (exact in 78 % of
+orders, within one in 98 %) and ⌈order weight / 920 kg⌉ for pallets (92 %,
+100 %). Weight predicts better than volume (75 %, 89 %, with 0.66 and
+1.25 m³), packages or lines. The two limits are fitted, not recorded
+settings; they are close to usual ratings of 500 kg and 1 t.
+
+**Carriers are loaded in parallel.** In 637 of 875 multi-carrier orders two
+carriers are open at the same time and in 84 three; only 18 % fill one
+carrier after the other (median 8 carrier switches for 2 carriers). Which
+carrier a line goes to does not depend on package weight, height or density;
+lines of one aisle stay on one carrier slightly more often than at random
+(75 % against 64 %). A split position (several lines of one position) is a
+quantity spread over the open carriers (544 of 650, R0.4).
+
+**Stacking follows the pick sequence.** On a carrier, package height falls
+with the pick order (median Spearman −0.45, negative on 85 % of carriers):
+tall packages at the bottom. Pick order on a carrier follows the WMS position
+number exactly, and the position number follows the walking path; the
+slotting places tall packages early on that path (−0.51 over locations). There
+is no separate stacking rule in the data: stacking is implied by slotting and
+path. Within one aisle the effect is weaker (−0.29), and in two aisles
+height rises along the walking direction.
 
 ### The disruption lists [r05_disruption_sheets]
 

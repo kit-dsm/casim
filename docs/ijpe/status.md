@@ -2,6 +2,219 @@
 
 Plan: `docs/ijpe/plan.md`. Newest entry first.
 
+## 2026-11-24: Physical-worker reconstruction of shared logins (partially recovered)
+
+**Done.** `scripts/ijpe/physical_streams.py` partitions each login-day's orders
+into the fewest physically feasible streams, by three timestamp readings. It
+assigns the orders outside stream 0 to workers already present, using recorded
+presence, own records, break spells and depot walks; no worker is added. It
+removes the helpers' double-counted inactivity through the fit's `foreign`
+intervals, as leave-one-day-out fits under `non_picking/streams/`; the
+reference fits are unchanged and reproduced. It then replays R0 to R2 with
+paired seeds. Day source: `workers` (order -> worker, the login kept). Tests in
+`tests/test_ijpe_physical_streams.py`. R0 reproduces Section 13's 180 facts
+files byte for byte.
+
+**Result.** Extra streams: 158 orders confirmed physically impossible for one
+person, 259 under the strict reading. Present workers can take 65 (zone) to
+115 (lenient, cross-area) of them. Unfinished at 14:30: R0L 238.8, R1L 219.4,
+R2L 205.3, R2Lx 153.3. The bound with a person per stream leaves 81.9 and runs
+20% ahead of the WMS at 10:00. Active orders exceed the people present by up
+to 9 (Thursday 13:38 to 14:02), so the partner's counts cannot execute the
+record in person. Outcome B (audit Section 14). The partner question is in
+Section 14.9.
+
+## 2026-11-24: Historical replay; the workforce audit had run under EDD pull
+
+**Found.** Every workforce configuration of the audit (A to OG) ran on
+`scenarios/ijpe_week` with its default EDD pull and U-shape routes: a counterfactual
+simulation on historical demand, not a replay of the WMS's decisions. The pull-based
+capacity validation (A to D+k) is the same kind of experiment.
+
+**Done.** `scripts/ijpe/historical_replay.py`: `scenarios/ijpe` with recorded
+assignment, recorded tour order and recorded line sequence (`RecordedPlan`,
+`GivenSequence`), fitted times from `week.json`; anchored and resource-constrained
+modes, with plan assertions passed for all 120 recorded-sequence runs. Day source:
+`fit`, `breaks: recorded`, fitted times when anchored (the six `ijpe_replay`
+baselines equal). Regression test in `tests/verification/test_recorded_replay.py`.
+
+**Result.** Anchored: one-person order execution reproduced (18.5 against 18.6 min,
+bias -0.16). Constrained with one picker per login: 237.9 of 1,414 orders unfinished
+at 14:30 (no carry-over between days), 207.6 of them on the 52 login-days with
+recorded overlapping orders; logins without overlaps finish 0.24 h early. Routing
+adds 5.5 h. The remaining obstacle is the overlapping records under one login
+(audit Section 13).
+
+## 2026-11-24: Final targeted investigation of O's validation gap
+
+**Found** (audit Section 12). The first setup is applied once per resource per week,
+not per picker-day: a verified bug worth 1.6 h a week, fixed as
+`roster.picker_ids: per_day` (default unchanged), with no material effect (O1: 105.4
+unfinished). Friday's own work fits (+6.1 h); its unfinished orders are Thursday's
+backlog (11.9 h carried in), and starting Friday's pickers at 05:45 contradicts the
+record (43 orders by 10:00 against 8). The whole Wednesday and Thursday deficit is
+the work-content difference on days with concurrent login streams; 61.0 of the
+68.7 stream hours fall while other zone logins are silent, so the streams most
+likely are retained pickers using a colleague's login. OG completes the week but
+runs 32 % ahead at 10:00. Open: one partner question decides whether stream-coincident
+gaps leave the setup pool (a data correction needing agreement).
+
+## 2026-11-24: Operational roster O fails baseline validation
+
+**Found** (`docs/ijpe/workforce_availability_audit.md`, Section 10). O leaves 105 of
+the 1,414 cohort orders unfinished at 14:30 (Tuesday to Friday); the record picked
+all of them. Workload identity is correct, and the 11 excluded logins picked only in
+aisle 10. On Wednesday to Friday O's pickers work every available hour with no idle
+time while tours are open. The capacity deficit (-6.4, -12.5, -4.5 h) equals the
+model work that the record did in less login time (58.8 h over the week), which
+occurs only on the days with overlapping orders under one login. Break timing,
+assignment and per-order processing are not the cause. No correction within the
+agreed basis closes it. Parts II and III stay on hold until the partner explains the
+concurrent records.
+
+## 2026-11-24: Workforce audit completed; operational roster proposed (not yet the default)
+
+**Found** (`docs/ijpe/workforce_availability_audit.md`). The fitted pools hold all
+non-picking time except one break spell per window (108.7 h: 72.0 h in the
+synchronised break slots at about 08:50 and 12:15 on weekdays, 25.8 h other
+absences, 10.9 h gaps over the partner's 1.5 h filter). The partner roster's
+excess throughput comes from 05:30 to 14:30 availability (186 h with no record)
+and 11 pickers without zone work (99 h), not from missing idle time. Modelling
+recorded overlaps as one tour each adds 53.9 h (26.0 h setup and walks), which
+reconciles the earlier unexplained 32 h. The 14:30 end is the partner's shift
+filter; zero open orders at 14:30 is by construction.
+
+**Done.** Week source: `presence: groups` and `breaks: drawn` (and diagnostics);
+`fit_non_picking` writes `break_draws`; `workforce_audit` reproduces every table.
+Default unchanged (A); both week baselines equal.
+
+**Result.** Operational roster O: 659 / 1,043 orders by 10:00 / 12:00 (WMS 626 /
+1,031), lines 4 to 5 % behind from 10:00, 13 orders carried into Thursday.
+Parts II and III wait for agreement on O and for the partner's answers.
+
+## 2026-11-23: Workforce availability audit; the roster without breaks is not time-consistent
+
+**Found** (`docs/ijpe/workforce_availability_audit.md`). The week's pickers per
+day are the cohort logins' first-to-last-line spans over 9 h, rounded. The
+fitted line and setup times exclude the breaks (the setup pool holds all
+other idle time), so removing the breaks on 21 November turned about 110 h of
+break spells into work rather than correcting double counting. That surplus
+covers 40.5 h of line time recorded concurrently under single logins. A is
+also 31 % ahead of the WMS in orders by 08:00 and 20 % by 10:00.
+
+**Done.** The week source gained `roster.presence: recorded` (logins' recorded
+spans) and `roster.breaks: recorded | fitted`; `fit_non_picking` writes the
+break spells it finds into `week.json` (other keys and the day fits are
+byte-identical). Defaults unchanged; both week baselines compare equal.
+`scripts/ijpe/workforce_audit.py` reproduces the counts, the accounting and
+the runs.
+
+**Result.** Recorded presence and breaks (one person per login) is
+time-consistent but 50 h short of the model's demand, leaving 45 orders open
+into Thursday. Part III readiness falls from 0.63 / 0.90 to 0.18 / 0.30 and
+nominal S2 from 0.3 to 3.0 of 5 late. The workforce is not identified; the
+time-critical experiments must be regenerated once the partner states
+whether logins were shared and the scheduled headcount.
+
+## 2026-11-23: P4.2, P4.4, P4.5, Part II complete; evidence frozen
+
+**Done.** `scripts/ijpe/part2.py` runs S1, S2, S3, S4 and S2+S4 at realistic and
+severe volume under EDD pull (the practical reference), re-plan unstarted
+(`submitted`), append only and no reaction, ten seeds each, every run paired
+with the undisturbed week of the same policy and seed (440 runs), and the
+sensitivity of P4.5 on S2 at severe volume for EDD pull and re-plan unstarted
+(240 runs). Configuration only; the core is unchanged. The week source gained
+`times.line_scale` (default 1, realized line times only); both week baselines
+compare equal. Report: `docs/ijpe/part2_final_results.md`; manuscript draft:
+`docs/ijpe/part2_manuscript_section.md`; figures `docs/ijpe/figures/part2_*`
+(aggregates only).
+
+**Results.** Inside the envelope: reacting matters most (S2 severe: 46 % of
+affected orders on time under either reacting policy, 16 % without reaction;
+S4: 93 to 99 % against 0 %). Between the reacting policies, severity decides;
+all present pickers are busy for two hours after every request. Re-planning
+gives no advantage over EDD pull: EDD pull is better on in-envelope tardiness
+in all ten cells (interval excludes zero in eight), never worse on affected
+orders, and both execute nearly the same sequence after the request (rank
+correlation 0.93 to 0.97). S4 relieves Thursday under S2+S4 at severe volume
+(S2 orders on time +15 points, interval 1 to 29) and loads Wednesday; the net
+weekly change inside the envelope is not distinguishable from zero. The
+ranking holds in every sensitivity setting; two pickers fewer overload the
+undisturbed week.
+
+**Checked.** Policy behaviour from the decision logs (kept, changed, cancelled,
+created tours at each disruption; APP commits new orders behind the queue, NOR
+waits for the next plan); SUB, APP and NOR identical without a disruption, APP
+and NOR identical under due changes. pytest: 190 passed, 13 failed (the
+component smoke tests without local instances, unchanged); compare-fast: every
+runnable case equal; `ijpe_week__default` and `ijpe_week__scenario2` equal.
+`casim check --all` fails only on the untracked `scenarios/scenario_ijpe`.
+
+**Deviation.** P4.5 names "the bounds of the P1 estimates" for line time and
+walk speed; none are documented, so plus or minus 10 % is used and stated as an
+assumption.
+
+**Reviewer coverage after this entry.**
+
+| Reviewer concern | State | Where |
+|---|---|---|
+| Rev2: counterfactual policies; spare capacity | Supported | `part2_final_results.md`, sections 5 and 6 |
+| Rev2: combined Scenario 2 and 4 | Supported | `part2_final_results.md`, section 7 |
+| Rev2: replications, sensitivity, computation times | Supported, with the plus or minus 10 % assumption | sections 8 and 9 |
+| Rev2: full KPIs per scenario, unaffected orders | Supported for Part II; Figure 11 itself is P5 | sections 5.1 and 5.2 |
+| Rev1, Rev2: novelty, decision-support part | Supported by Part III; manuscript text open | `decision_support_finalization.md` |
+| Rev2: selected pipelines, tour-to-tour revision | Narrowed, not answered; title and abstract are the main author's decision | P4.3 |
+| Rev2: financial analysis, Scenario 3 valuation | Open; constrained by Part II (no saving against EDD pull) | P4.7, P5 |
+| Rev1: benchmarks | Open | P4.6 |
+| Rev2: validation, absolute levels | Limitation remains and must be stated | `credibility.md` |
+| Rev1, Rev2: literature, mechanics, Gantt, Figure 3, ROI equation, language, day labels | Open | P5 |
+
+**Claims to narrow** (section 11 of the report): replanning does not improve on
+current practice; spare capacity absorbs disruptions only at realistic volume;
+negative paired Delta J of re-plan unstarted is re-synchronisation of a stale
+push plan, not a benefit; S4 moves load rather than removing it; P4.7 must not
+present the saving against no reaction as a saving against practice.
+
+**Open.** P4.3 decision, P4.6, P4.7 and all of P5. No further experiment is
+planned for Part II.
+
+## 2026-11-22: P4.8, departure feasibility; Part III closed
+
+**Decision (user).** The experimental scope of Part III (decision support) is
+closed. Part III is the departure-feasibility study; no notification-time
+experiment, volume grid, adaptive scheduling or policy optimization is added.
+The adaptive scheduling study (EDD, ATC, minimum slack, pressure switch) was
+abandoned before commit; its code in casim and ware_ops_algos, its decisions
+files, script, report and outputs are removed. Nothing of it entered the core.
+
+**Done.** `scripts/ijpe/departure_feasibility.py` runs Scenario 2 with the
+affected deadline set at 09:30 to each candidate departure (11:00, 11:15,
+11:30, 12:00, 12:30, reference 14:00) minus 30 minutes, EDD pull, realistic
+and severe volume, 40 paired seeds: 480 plain `casim run`s, configuration
+only. Report `docs/ijpe/departure_feasibility.md`; integration into the paper,
+claims to narrow and open reviewer items in
+`docs/ijpe/decision_support_finalization.md`. Plan: P4.8 added (done), P4.3
+and P4.7 narrowed, positioning part 3 rewritten.
+
+**Results.** Realistic (5 orders): on time 0.63, 0.90, 0.95, 0.98, 1.00 for
+11:00 to 12:30 (11:15: 95 % interval 0.76 to 0.97); no measurable delay of
+other orders. Severe (34 orders): 0, 0, 0, 0.23, 0.88; departures up to 11:30
+delay orders of the regular 12:00 slot in 33 % of the runs (mean 7.4 min,
+max 70). Runs for 11:00 to 11:30 are tour for tour identical, as are those for
+12:00 and 12:30: most of the curve is the deadline read against one readiness
+distribution.
+
+**Checked.** All candidates of a seed commit the same tours before 09:30 (480
+runs); the 14:00 reference equals the undisturbed week (seed 0). pytest: 190
+passed, 13 failed, all component smoke tests whose benchmark instances are not
+on this machine (unchanged by this work); ware_ops_algos 120 passed.
+
+**Open (not changed by this entry).** P4.2, P4.4 and P4.5 are not run; they
+remain must and carry Rev2's counterfactual objection. P4.3 and P4.7 are
+narrowed, not done. P4.6 and all of P5 are open. The absolute probabilities
+of Part III are model-conditional levels on a Thursday, where the validation
+model ran behind the record; the paper must keep them conditional.
+
 ## 2026-11-22: C14, availability counts only kept tours
 
 **Decision (user).** The policy-search study proposed on 22 November is
