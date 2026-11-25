@@ -66,7 +66,9 @@ staging.
 `edd` (default): pick lists of one order, routed once with U-shape; each idle picker takes
 the open tour due first. The reaction policies of P4.1: `submitted` (push plan at the shift
 start, re-plan every unstarted tour at a disruption), `append_only`, `no_reaction` and
-`rolling` (one tour per picker at a time).
+`rolling` (one tour per picker at a time), and `rebalance` (no reaction, but
+an idle picker takes over tours waiting in other queues: the committed tours are re-sorted by
+EDD whenever a picker becomes idle while work is left).
 
 ## Sweeps and reports
 
@@ -76,7 +78,7 @@ Every result of the revision is a sweep of this scenario and one report:
 python -m casim run scenarios/ijpe sweep=holdout --workers 8      # 720 runs
 python -m casim run scenarios/ijpe sweep=throughput --workers 8   # 120 runs
 python -m scripts.ijpe.report validation                          # Tables 1, S1, 2, 3, Figures X, S1, Y
-python -m casim run scenarios/ijpe sweep=part2 --workers 8        # 550 runs
+python -m casim run scenarios/ijpe sweep=part2 --workers 8        # 660 runs
 python -m casim run scenarios/ijpe sweep=sensitivity --workers 8  # 480 runs
 python -m scripts.ijpe.report part2
 python -m casim run scenarios/ijpe sweep=departure --workers 8    # 480 runs

@@ -133,7 +133,7 @@ Not part of the revision (moved to after 27 December): replay of the recorded li
 
 All runs use the calibrated model and the departure-based due time; the hourly bucket is a variant.
 
-- **P4.1 must.** Policies (Rev2). Must: no reaction and the submitted policy. Should, if time: append only and rolling. Every policy is a `decisions` file of `scenarios/ijpe/`; a policy that cannot be expressed through scope, commitment policy and triggers is reported, not built ad hoc.
+- **P4.1 must.** Policies (Rev2). Must: no reaction and the submitted policy. Should, if time: append only and rolling. Every policy is a `decisions` file of `scenarios/ijpe/`; a policy that cannot be expressed through scope, commitment policy and triggers is reported, not built ad hoc. Added 25 November: `rebalance`, no reaction plus a re-sort of the committed, unstarted tours by EDD when a picker becomes idle while a tour waits. Without it the push policies leave pickers idle before the shift end while tours wait in other queues; those tours carry over to the next morning (Scenario 2, seed 0: 17 tours over the week under no reaction, none under rebalance, EDD pull or rolling). It separates the value of rebalancing (against no reaction) from the value of an immediate reaction (against submitted). No reaction stays the pure counterfactual; its carry-over is reported as the cost of committing the whole shift.
 
   | Policy | Replanning decision on disruption | Scope | Commitment |
   |---|---|---|---|

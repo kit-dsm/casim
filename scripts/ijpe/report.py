@@ -11,7 +11,7 @@ and figures to ``docs/ijpe/figures/``:
   and the audit of the synthetic dispatch plan against the WMS
   (docs/ijpe/departure_fallback.md);
 - ``part2`` (plan P4.2, P4.4, P4.5; sweeps ``part2`` and ``sensitivity``):
-  disruptions under five policies, each disrupted run paired with the undisturbed
+  disruptions under six policies, each disrupted run paired with the undisturbed
   run of the same policy, setting and seed;
 - ``departure`` (plan P4.8; sweep ``departure``): the readiness of Scenario 2's
   requested group per candidate departure, and a deterministic capacity check.
@@ -525,14 +525,14 @@ def validation() -> None:
     dispatch_plan_audit()
 
 
-# Part II: disruptions under five policies
+# Part II: disruptions under six policies
 #
 # Delta J = J(policy, scenario) - J(policy, undisturbed), paired by policy, setting and
 # seed. Inside the validity envelope (P1.7) are orders whose deadline lies at or before
 # 12:00 of its day; later deadlines and carry-over are exploratory.
 
 POLICIES = {"edd": "EDD", "submitted": "SUB", "append_only": "APP", "no_reaction": "NOR",
-            "rolling": "ROL"}
+            "rolling": "ROL", "rebalance": "REB"}
 NOON = 12 * 3600.0
 SETTINGS = {"main": "Main", "line_minus10": "Line time -10 %", "line_plus10": "Line time +10 %",
             "speed_minus10": "Walk speed -10 %", "speed_plus10": "Walk speed +10 %",
@@ -689,7 +689,10 @@ def part2() -> None:
         # of the rolling commitment.
         for label, x, y in (("react_EDD", "EDD", "NOR"), ("react_SUB", "SUB", "NOR"),
                             ("replan", "SUB", "EDD"), ("rolling", "ROL", "EDD"),
-                            ("rolling_vs_SUB", "ROL", "SUB"), ("react_ROL", "ROL", "NOR")):
+                            ("rolling_vs_SUB", "ROL", "SUB"), ("react_ROL", "ROL", "NOR"),
+                            # Value of rebalancing idle pickers (against no reaction), and of
+                            # reacting at once instead of at the next idle moment.
+                            ("rebalance", "REB", "NOR"), ("react_vs_rebalance", "SUB", "REB")):
             effects.append({
                 "scenario": NAMES[scenario], "volume": NAMES[volume], "contrast": label,
                 "on_time_pp": fmt(interval(100 * (by[x]["aff_on_time"] - by[y]["aff_on_time"]))),
@@ -714,7 +717,7 @@ def combined() -> pd.DataFrame:
     frame = part2_runs()
     frame = frame[frame["setting"] == "main"].set_index(["policy", "scenario", "volume", "seed"])
     rows = []
-    for policy in ("EDD", "SUB", "APP", "NOR"):
+    for policy in ("EDD", "SUB", "APP", "NOR", "REB"):
         for volume in ("realistic", "full"):
             for seed in sorted(frame.index.get_level_values("seed").unique()):
                 runs_ = {"base": orders_of(frame.loc[(policy, "base", "", seed), "path"])}
@@ -773,7 +776,7 @@ def sensitivity_table(p: pd.DataFrame, a: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-BLUE, ORANGE, PURPLE, GREY = "#2a78d6", "#eb6834", "#7b5ea7", "#8a8984"
+BLUE, ORANGE, PURPLE, GREY, GREEN = "#2a78d6", "#eb6834", "#7b5ea7", "#8a8984", "#1f9e57"
 
 
 def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
@@ -784,10 +787,11 @@ def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
     m = main_p[main_p["volume"] == "realistic"]
     scenarios = ["S1", "S2", "S3", "S4", "S24"]
     policies = (("EDD", BLUE, "o", "EDD pull"), ("ROL", PURPLE, "D", "Rolling, n = 1"),
-                ("SUB", ORANGE, "s", "Re-plan unstarted"), ("NOR", GREY, "v", "No reaction"))
+                ("SUB", ORANGE, "s", "Re-plan unstarted"), ("REB", GREEN, "^", "Rebalance"),
+                ("NOR", GREY, "v", "No reaction"))
     figure, axis = plt.subplots(figsize=(6.6, 3.2))
     for k, (policy, color, marker, label) in enumerate(policies):
-        x = np.arange(len(scenarios)) + (k - 1.5) * 0.17
+        x = np.arange(len(scenarios)) + (k - (len(policies) - 1) / 2) * 0.15
         ci = [interval(100 * m[(m["scenario"] == sc) & (m["policy"] == policy)]["aff_on_time"])
               for sc in scenarios]
         axis.vlines(x, np.clip([c[1] for c in ci], 0, 100), np.clip([c[2] for c in ci], 0, 100),
@@ -801,7 +805,7 @@ def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
     axis.set_ylabel("Affected orders on time (%)")
     axis.set_ylim(-5, 105)
     axis.grid(axis="y", color=GRID, lw=0.6)
-    axis.legend(loc="upper center", ncol=4, bbox_to_anchor=(0.5, 1.16), frameon=False,
+    axis.legend(loc="upper center", ncol=5, bbox_to_anchor=(0.5, 1.16), frameon=False,
                 handletextpad=0.3, columnspacing=1.2)
     _save(plt, figure, "final_part2")
 
