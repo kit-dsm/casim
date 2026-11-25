@@ -7,7 +7,7 @@
   "check_output": "ok",
   "run_exit": 0,
   "run_output": "ok",
-  "casim_commit": "e88e2b903bfe78663534bc4b4a42f246eaf3a20c",
+  "casim_commit": "04d9a281c83dedd94dcc846c93d58035ea632377",
   "ware_ops_algos_commit": "315f78ffc07caa2313231cca7dadb5cc42dd77a3",
   "kpis": {
     "makespan": 51090.27381701535,
@@ -56,7 +56,7 @@
       "count": 0
     }
   ],
-  "trace_digest": "6919d3cd3124bdf8e7111319619a87739af7910890c80bdbeccfb267533b9c90",
+  "trace_digest": "7190651ed8acd2514df6f159886db4a9d28f39aca668dd74186f1919c43fa973",
   "event_count": 40767,
   "violations": {},
   "first_violations": {
