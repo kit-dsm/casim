@@ -1,11 +1,25 @@
-# Part III, the earliest reliable departure for Scenario 2's early request
-# (docs/ijpe/plan.md, P4.8; report: python -m scripts.ijpe.report departure). At
-# Thursday 09:30 the stores ask for a departure d; the affected orders are due
-# 30 minutes before it. 14:00 keeps the original deadline and is the reference.
-# EDD pull; the candidates of a seed share their history until 09:30.
-volume:
+# Part III, how likely is Scenario 2's early request ready for a departure
+# (docs/ijpe/plan.md, P4.8; report: python -m scripts.ijpe.report departure).
+# The stores of S2 ask at Thursday 09:30 for the 11:00 departure. Under EDD pull
+# the group goes first whatever its new deadline as long as no other open work
+# is due before that deadline: at 09:30 the open Thursday work is due at 13:30
+# and later. So one run per seed gives the time the whole group is ready, and
+# with it the readiness for every departure d (ready by d minus staging); the
+# report checks the condition per run and reads a departure only below the
+# earliest deadline of the competing open work. The undisturbed run of the
+# same seed and setting is the reference for the other orders.
+# Sensitivities: the request at 08:30 (before the first break ends) and at 10:30
+# (the submitted timing), and two pickers fewer per day, where Thursday's 12:00
+# slot is still open at 09:30 and competes with the request.
+case:
+  base: {}
   realistic: {variants: scenario2}
   full: {variants: scenario2_full}
-source.disruptions.scenario2.departure: ["2026-04-16 11:00", "2026-04-16 11:15", "2026-04-16 11:30", "2026-04-16 12:00", "2026-04-16 12:30", "2026-04-16 14:00"]
-+source.disruptions.scenario2.only_earlier: false
-source.times.seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
+  realistic_0830: {variants: scenario2, source.disruptions.scenario2.at: "2026-04-16 08:30"}
+  full_0830: {variants: scenario2_full, source.disruptions.scenario2.at: "2026-04-16 08:30"}
+  realistic_1030: {variants: scenario2, source.disruptions.scenario2.at: "2026-04-16 10:30"}
+  full_1030: {variants: scenario2_full, source.disruptions.scenario2.at: "2026-04-16 10:30"}
+  base_staff2: {source.roster.pickers: [19, 15, 14, 17, 13, 5]}
+  realistic_staff2: {variants: scenario2, source.roster.pickers: [19, 15, 14, 17, 13, 5]}
+  full_staff2: {variants: scenario2_full, source.roster.pickers: [19, 15, 14, 17, 13, 5]}
+source.times.seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]

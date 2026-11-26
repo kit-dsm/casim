@@ -13,8 +13,9 @@ and figures to ``docs/ijpe/figures/``:
 - ``part2`` (plan P4.2, P4.4, P4.5; sweeps ``part2`` and ``sensitivity``):
   disruptions under six policies, each disrupted run paired with the undisturbed
   run of the same policy, setting and seed;
-- ``departure`` (plan P4.8; sweep ``departure``): the readiness of Scenario 2's
-  requested group per candidate departure, and a deterministic capacity check.
+- ``departure`` (plan P4.8; sweep ``departure``): the time Scenario 2's requested
+  group is ready, the readiness per candidate departure under three sensitivities,
+  the cost to the other orders and a deterministic capacity check.
 
     python -m scripts.ijpe.report validation|part2|departure|all
 """
@@ -674,6 +675,7 @@ def part2() -> None:
         for policy, g in by.items():
             cells.append({"scenario": NAMES[scenario], "volume": NAMES[volume], "policy": policy,
                           "affected": int(g["affected"].iloc[0]),
+            "picked_before_mean": g["picked_before"].mean(),
                           "on_time_mean": g["aff_on_time"].mean(),
                           "on_time_sd": g["aff_on_time"].std(),
                           "aff_tard_mean": g["aff_tard_min"].mean(),
@@ -831,97 +833,146 @@ def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
 
 # Part III: departure feasibility
 #
-# Per run: the readiness of Scenario 2's affected group (completion of its last order),
-# whether it meets the deadline, and the unaffected orders' lateness, paired with the
-# 14:00 reference of the same seed. The capacity check is what a planner could compute at
-# 09:30 without simulation: the expected work EDD must finish before the affected group is
-# complete (running tours' expected remainder, unstarted orders due no later than the new
-# deadline, the affected orders) over the pickers present; expected order durations are
-# the mean realized tour duration of the order over the reference runs.
+# One run per seed and case: Scenario 2's stores ask for the 11:00 departure. Under EDD
+# pull the group goes first whatever its deadline, as long as no other open work is due
+# before that deadline, so the run gives the time the whole group is ready (completion
+# of its last order) and with it the readiness for every candidate departure d: ready by
+# d minus staging. A candidate is read from a run only if its deadline lies before the
+# earliest deadline of the unaffected work still open at the request (the run's
+# validity limit); a later one is not covered. The unaffected orders' lateness is paired
+# with the undisturbed run of the same seed and setting; it is the cost of serving the
+# group first, the same for every covered candidate. The capacity check is what a
+# planner could compute at the request without simulation: the expected work EDD must
+# finish before the group is complete (running tours' expected remainder, unstarted
+# orders due no later than the deadline, the affected orders) against the pickers
+# present over the time to the deadline less the breaks; expected order durations are
+# the mean realized tour duration of the order over the undisturbed runs.
 
 DEPARTURE = sweep("departure")
-REQUEST = request(DEPARTURE["volume"]["realistic"])
+REQUEST = request(DEPARTURE["case"]["realistic"])
 THU = np.floor(REQUEST / DAY) * DAY
 ENVELOPE = THU + NOON
-SLOT_DUE = THU + NOON - STAGING    # the regular 12:00 slot
-REFERENCE = max(DEPARTURE["source.disruptions.scenario2.departure"])[-5:]
+CANDIDATES = ("11:00", "11:15", "11:30", "12:00", "12:30")
+DEPARTURE_SETTINGS = {"main": "Request 09:30", "0830": "Request 08:30",
+                      "1030": "Request 10:30", "staff2": "Two pickers fewer"}
+
+
+def departure_case(name: str) -> tuple[str, str]:
+    """(volume, setting) of a case of sweep departure; volume "" for an undisturbed run."""
+    volume, _, setting = name.partition("_")
+    return ("" if volume == "base" else volume), (setting or "main")
+
+
+def departure_base(name: str) -> str:
+    """The undisturbed case with the same overrides as a case, less its disruption."""
+    cases = DEPARTURE["case"]
+    own = {k: v for k, v in cases[name].items()
+           if k != "variants" and not k.lstrip("+").startswith("source.disruptions")}
+    return next(base for base, case in cases.items()
+                if departure_case(base)[0] == "" and (case or {}) == own)
 
 
 def departure_runs() -> pd.DataFrame:
     frame = runs("departure")
-    frame["departure"] = frame["departure"].str[-5:].str.replace("_", ":")
+    frame[["volume", "setting"]] = [departure_case(c) for c in frame["case"]]
+    frame["base"] = frame["case"].map(departure_base)
+    requests = {case: request(DEPARTURE["case"][case]) for case in set(frame["case"])
+                if departure_case(case)[0]}
+    frame["request"] = frame["case"].map(requests)
     return frame
 
 
-def readiness(row) -> dict:
-    orders = pd.read_csv(row.path / "facts" / "orders.csv")
+def net_seconds(start: float, end: float, breaks) -> float:
+    """Seconds between start and end on Thursday less the planned breaks."""
+    lost = sum(max(0.0, min(end, THU + clock(b)) - max(start, THU + clock(a)))
+               for a, b in breaks)
+    return max(0.0, end - start - lost)
+
+
+def readiness(row, base: Path) -> dict:
+    orders = pd.read_csv(row.path / "facts" / "orders.csv").set_index("order_id")
+    reference = pd.read_csv(base / "facts" / "orders.csv").set_index("order_id")
     affected, unaffected = orders[orders["affected"]], orders[~orders["affected"]]
-    due = float(affected["due_date"].iloc[0])
-    assert (affected["due_date"] == due).all()
+    # The request re-dates the group's orders not yet picked; one picked before it keeps
+    # its deadline and is ready.
+    due = float(affected["due_date"].min())
+    assert (affected.loc[affected["due_date"] != due, "completion"] <= row.request).all()
     done = affected["completion"].fillna(np.inf)
-    ready = float(done.max())
-    late = unaffected["completion"].fillna(np.inf) > unaffected["due_date"]
-    tardy_h = ((unaffected["completion"].fillna(orders["completion"].max())
-                - unaffected["due_date"]).clip(lower=0) / 3600)
     thursday = unaffected["due_date"].between(THU, THU + DAY)
+    open_ = unaffected[thursday & (unaffected["tour_start"].isna()
+                                   | (unaffected["tour_start"] >= row.request))]
+    competing = open_.loc[open_["due_date"] > due, "due_date"]
+    ref = reference.loc[unaffected.index]
+    late = unaffected["completion"].fillna(np.inf) > unaffected["due_date"]
+    late_ref = ref["completion"].fillna(np.inf) > ref["due_date"]
+    end = orders["completion"].max()
+    tardy_h = (unaffected["completion"].fillna(end) - unaffected["due_date"]).clip(lower=0) / 3600
+    tardy_ref = (ref["completion"].fillna(end) - ref["due_date"]).clip(lower=0) / 3600
     inside = unaffected["due_date"] <= ENVELOPE
-    return {"affected": len(affected), "deadline_s": due, "ready_s": ready,
-            "on_time": bool(ready <= due), "wait_min": max(0.0, ready - due) / 60,
-            "order_on_time": float((done <= affected["due_date"]).mean()),
-            "unaff_late_thu": int((late & thursday).sum()),
-            "unaff_late_thu_inside": int((late & thursday & inside).sum()),
-            "unaff_tard_h_thu": float(tardy_h[thursday].sum()),
-            "unaff_tard_h_thu_inside": float(tardy_h[thursday & inside].sum())}
+    return {"affected": len(affected), "ready_s": float(done.max()),
+            "picked_before": int((done <= row.request).sum()),
+            "done": done.to_numpy(),
+            "limit_s": float(competing.min()) if len(competing) else np.inf,
+            "competing_open": len(open_[open_["due_date"] <= ENVELOPE]),
+            "extra_late_thu": int((late & thursday).sum() - (late_ref & thursday).sum()),
+            "extra_late_thu_inside": int((late & thursday & inside).sum()
+                                         - (late_ref & thursday & inside).sum()),
+            "extra_tard_min_thu": float(60 * (tardy_h[thursday].sum()
+                                              - tardy_ref[thursday].sum())),
+            "base_late_thu": int((late_ref & thursday).sum())}
 
 
-def check_shared_history(frame: pd.DataFrame) -> None:
-    """Every candidate of a seed commits the same tours, at the same times and to the
-    same pickers, before the request at 09:30."""
+def check_shared_history(frame: pd.DataFrame, paths: dict) -> None:
+    """Every disrupted run commits the same tours, at the same times and to the same
+    pickers, as its undisturbed run before the request."""
     columns = ["tour_id", "picker_id", "commit_time", "start", "end", "order_ids"]
-    for _, group in frame.groupby(["volume", "seed"]):
-        tours = [pd.read_csv(path / "facts" / "tours.csv") for path in group["path"]]
-        tours = [t.loc[t["commit_time"] < REQUEST, columns].sort_values("tour_id")
-                 .reset_index(drop=True) for t in tours]
-        for t in tours[1:]:
-            pd.testing.assert_frame_equal(t, tours[0])
+    for row in frame.itertuples():
+        a, b = (pd.read_csv(p / "facts" / "tours.csv") for p in (row.path, paths[row.base_key]))
+        a, b = ((t.loc[t["commit_time"] < row.request, columns].sort_values("tour_id")
+                 .reset_index(drop=True)) for t in (a, b))
+        pd.testing.assert_frame_equal(a, b)
 
 
-def capacity_check(frame: pd.DataFrame, volume: str) -> pd.DataFrame:
-    """The deterministic workload-versus-capacity check at 09:30, per seed and candidate."""
-    reference = frame[(frame["volume"] == volume) & (frame["departure"] == REFERENCE)]
-    tours = {run.seed: pd.read_csv(run.path / "facts" / "tours.csv").query("status == 'done'")
-             for run in reference.itertuples()}
-    every = pd.concat(t.assign(dur=t["end"] - t["start"]) for t in tours.values())
-    expected = every.groupby(every["order_ids"].astype(str))["dur"].mean()
+def capacity_check(frame: pd.DataFrame, paths: dict) -> pd.DataFrame:
+    """The deterministic workload-versus-capacity check at the request, per run and
+    candidate departure."""
+    bases = {key: path for key, path in paths.items() if departure_case(key[0])[0] == ""}
+    expected = {}
+    for base in {b for b, _ in bases}:
+        tours = pd.concat(pd.read_csv(p / "facts" / "tours.csv").query("status == 'done'")
+                          for (b, _), p in bases.items() if b == base)
+        expected[base] = tours.assign(dur=tours["end"] - tours["start"]).groupby(
+            tours["order_ids"].astype(str))["dur"].mean()
+    configs = {case: source_config(DEPARTURE["case"][case]) for case in set(frame["case"])}
     rows = []
-    for run in reference.itertuples():
-        o, t = pd.read_csv(run.path / "facts" / "orders.csv"), tours[run.seed]
-        pickers = t[(t["start"] < THU + DAY) & (t["end"] > THU)]["picker_id"].nunique()
-        running = t[(t["start"] < REQUEST) & (t["end"] > REQUEST)]
-        remainder = (running["order_ids"].astype(str).map(expected)
-                     - (REQUEST - running["start"])).clip(lower=0).sum()
-        open_ = o[(o["tour_start"].isna() | (o["tour_start"] >= REQUEST))
+    for row in frame.itertuples():
+        cfg = configs[row.case]
+        pickers, breaks = present(cfg.roster, row.request), cfg.roster.breaks
+        exp = expected[row.base]
+        t = pd.read_csv(paths[row.base_key] / "facts" / "tours.csv").query("status == 'done'")
+        o = pd.read_csv(row.path / "facts" / "orders.csv")
+        running = t[(t["start"] < row.request) & (t["end"] > row.request)]
+        remainder = (running["order_ids"].astype(str).map(exp)
+                     - (row.request - running["start"])).clip(lower=0).sum()
+        open_ = o[(o["tour_start"].isna() | (o["tour_start"] >= row.request))
                   & (o["due_date"] < THU + DAY)]
-        open_ = open_.assign(exp=open_["order_id"].astype(str).map(expected))
-        affected = open_[open_["affected"]]
-        for departure in sorted(set(frame["departure"]) - {REFERENCE}):
+        open_ = open_.assign(exp=open_["order_id"].astype(str).map(exp))
+        group = open_.loc[open_["affected"], "exp"].sum()
+        for departure in CANDIDATES:
             h, m = map(int, departure.split(":"))
             deadline = THU + h * 3600 + m * 60 - STAGING
-            # EDD does all unstarted work due before the new deadline first; work due at
-            # the same deadline (the 12:00 slot for the 12:00 departure) ties with it.
-            ahead = open_[~open_["affected"] & (open_["due_date"] <= deadline)]
-            work = remainder + ahead["exp"].sum() + affected["exp"].sum()
-            # Spillover: is the regular 12:00 slot still covered if the affected orders
-            # go first?
-            slot = open_[~open_["affected"] & (open_["due_date"] <= SLOT_DUE)]
-            spill = remainder + slot["exp"].sum() + (
-                affected["exp"].sum() if deadline < SLOT_DUE else 0.0)
-            rows.append({"volume": volume, "seed": run.seed, "departure": departure,
-                         "pickers": pickers, "work_h": work / 3600,
-                         "capacity_h": pickers * (deadline - REQUEST) / 3600,
-                         "est_ready_h": (REQUEST + work / pickers - THU) / 3600,
-                         "feasible": bool(work <= pickers * (deadline - REQUEST)),
-                         "slot_covered": bool(spill <= pickers * (SLOT_DUE - REQUEST))})
+            # EDD does the unstarted work due before the deadline first; work due at the
+            # same deadline ties with the group.
+            ahead = open_.loc[~open_["affected"] & (open_["due_date"] <= deadline), "exp"].sum()
+            work = remainder + ahead + group
+            capacity = pickers * net_seconds(row.request, deadline, breaks)
+            # The earliest time the work fits, breaks counted.
+            grid = row.request + np.arange(0, 6 * 3600, 60.0)
+            fits = [g for g in grid if pickers * net_seconds(row.request, g, breaks) >= work]
+            rows.append({"case": row.case, "seed": row.seed, "departure": departure,
+                         "pickers": pickers, "work_h": work / 3600, "capacity_h": capacity / 3600,
+                         "est_ready_h": ((fits[0] if fits else np.nan) - THU) / 3600,
+                         "feasible": bool(work <= capacity)})
     return pd.DataFrame(rows)
 
 
@@ -942,97 +993,106 @@ def quantile_ci(x: np.ndarray, q: float) -> tuple[float, float, float]:
 def departure() -> None:
     pd.set_option("display.width", 200)
     frame = departure_runs()
-    check_shared_history(frame)
-    print("shared history before the request: identical for every seed")
-    frame = pd.concat([frame, pd.DataFrame([readiness(r) for r in frame.itertuples()])], axis=1)
-    ref = frame[frame["departure"] == REFERENCE].set_index(["volume", "seed"])
-    check = pd.concat([capacity_check(frame, volume) for volume in ("realistic", "full")])
-    rows = []
-    for (volume, dep), g in frame.groupby(["volume", "departure"]):
-        g = g.set_index(["volume", "seed"])
-        r = ref.loc[g.index]
-        k, n = int(g["on_time"].sum()), len(g)
-        low, high = clopper_pearson(k, n)
-        ready = ((g["ready_s"] - THU) / 3600).to_numpy()
-        q50, q90 = quantile_ci(ready, 0.5), quantile_ci(ready, 0.9)
-        extra_in = g["unaff_late_thu_inside"] - r["unaff_late_thu_inside"]
-        row = {"volume": NAMES[volume], "departure": dep, "n": n, "on_time": k, "p": k / n,
-               "p_low": low, "p_high": high,
-               "order_on_time": g["order_on_time"].mean(),
-               "order_on_time_min": g["order_on_time"].min(),
-               "wait_min_mean": g["wait_min"].mean(), "wait_min_max": g["wait_min"].max(),
-               "ready_min": ready.min(), "ready_p50": q50[0], "ready_p50_low": q50[1],
-               "ready_p50_high": q50[2], "ready_p90": q90[0], "ready_p90_low": q90[1],
-               "ready_p90_high": q90[2], "ready_max": ready.max(),
-               "extra_late_thu_mean": (g["unaff_late_thu"] - r["unaff_late_thu"]).mean(),
-               "extra_late_thu_inside_mean": extra_in.mean(),
-               "extra_late_thu_inside_max": extra_in.max(),
-               "share_seeds_extra_late_inside": (extra_in > 0).mean(),
-               "extra_tard_min_inside_mean": (60 * (g["unaff_tard_h_thu_inside"]
-                                                    - r["unaff_tard_h_thu_inside"])).mean(),
-               "extra_tard_h_thu_mean": (g["unaff_tard_h_thu"] - r["unaff_tard_h_thu"]).mean()}
-        c = check[(check["volume"] == volume) & (check["departure"] == dep)]
-        if len(c):
-            sim = g.reset_index().set_index("seed").loc[c["seed"]]
-            spill = sim["unaff_late_thu_inside"].to_numpy() > r.reset_index().set_index(
-                "seed").loc[c["seed"], "unaff_late_thu_inside"].to_numpy()
-            row |= {"check_feasible_share": c["feasible"].mean(),
-                    "check_work_h": c["work_h"].mean(),
-                    "check_capacity_h": c["capacity_h"].mean(),
-                    "check_est_ready": c["est_ready_h"].mean(),
-                    "agreement": (c["feasible"].to_numpy() == sim["on_time"].to_numpy()).mean(),
-                    "check_slot_covered_share": c["slot_covered"].mean(),
-                    "sim_spill_share": spill.mean()}
-        rows.append(row)
-    table = pd.DataFrame(rows)
+    paths = {(r.case, r.seed): r.path for r in frame.itertuples()}
+    frame = frame[frame["volume"] != ""].reset_index(drop=True)
+    frame["base_key"] = list(zip(frame["base"], frame["seed"]))
+    check_shared_history(frame, paths)
+    print("shared history before the request: identical to the undisturbed run")
+    frame = pd.concat([frame, pd.DataFrame([readiness(r, paths[r.base_key])
+                                            for r in frame.itertuples()])], axis=1)
+    check = capacity_check(frame, paths)
+    rows, ready_rows = [], []
+    for (setting, volume), g in frame.groupby(["setting", "volume"]):
+        ready = (g["ready_s"].to_numpy() - THU) / 3600
+        # The estimate for the run's own deadline (the 11:00 departure of the variants).
+        est = check[check["case"].isin(g["case"]) & (check["departure"] == CANDIDATES[0])][
+            "est_ready_h"]
+        q10, q50, q90 = (quantile_ci(ready, q) for q in (0.1, 0.5, 0.9))
+        ready_rows.append({
+            "setting": DEPARTURE_SETTINGS[setting], "volume": NAMES[volume], "n": len(g),
+            "affected": int(g["affected"].iloc[0]),
+            "picked_before_mean": g["picked_before"].mean(),
+            "request": pd.Timestamp(EPOCH + pd.Timedelta(seconds=g["request"].iloc[0])
+                                    ).strftime("%H:%M"),
+            "ready_min": ready.min(), "ready_p10": q10[0], "ready_p50": q50[0],
+            "ready_p50_low": q50[1], "ready_p50_high": q50[2], "ready_p90": q90[0],
+            "ready_p90_low": q90[1], "ready_p90_high": q90[2], "ready_max": ready.max(),
+            "check_est_ready": est.mean(),
+            "limit": ((g["limit_s"].min() - THU) / 3600),
+            "competing_open_mean": g["competing_open"].mean(),
+            "base_late_thu_mean": g["base_late_thu"].mean(),
+            "extra_late_thu_mean": g["extra_late_thu"].mean(),
+            "extra_late_thu_max": g["extra_late_thu"].max(),
+            "extra_late_thu_inside_mean": g["extra_late_thu_inside"].mean(),
+            "share_seeds_extra_late": (g["extra_late_thu"] > 0).mean(),
+            "extra_tard_min_thu_mean": g["extra_tard_min_thu"].mean()})
+        for departure in CANDIDATES:
+            h, m = map(int, departure.split(":"))
+            deadline = THU + h * 3600 + m * 60 - STAGING
+            covered = g[deadline < g["limit_s"]]
+            c = check[check["case"].isin(covered["case"]) & (check["departure"] == departure)
+                      ].set_index("seed").loc[covered["seed"]]
+            on_time = (covered["ready_s"] <= deadline).to_numpy()
+            k, n = int(on_time.sum()), len(covered)
+            low, high = clopper_pearson(k, n) if n else (np.nan, np.nan)
+            orders = [float((d <= deadline).mean()) for d in covered["done"]]
+            rows.append({"setting": DEPARTURE_SETTINGS[setting], "volume": NAMES[volume],
+                         "departure": departure, "n": n, "on_time": k,
+                         "p": k / n if n else np.nan, "p_low": low, "p_high": high,
+                         "order_on_time": np.mean(orders) if n else np.nan,
+                         "order_on_time_min": min(orders) if n else np.nan,
+                         "wait_min_mean": ((covered["ready_s"] - deadline).clip(lower=0)
+                                           / 60).mean(),
+                         "wait_min_max": ((covered["ready_s"] - deadline).clip(lower=0)
+                                          / 60).max(),
+                         "check_feasible_share": c["feasible"].mean() if n else np.nan,
+                         "agreement": (c["feasible"].to_numpy() == on_time).mean()
+                         if n else np.nan})
+    table, ready_table = pd.DataFrame(rows), pd.DataFrame(ready_rows)
     _write(table, "departure", index=False)
+    _write(ready_table, "departure_ready", index=False)
     _write(check, "departure_capacity_check", index=False)
+    print(ready_table.round(2).to_string(index=False))
     print(table.round(3).to_string(index=False))
-    departure_figure(table, frame, check)
+    departure_figure(frame)
 
 
-def departure_figure(table: pd.DataFrame, frame: pd.DataFrame, check: pd.DataFrame) -> None:
-    """Is the whole requested group ready in time (realistic volume)?"""
+def departure_figure(frame: pd.DataFrame) -> None:
+    """Share of runs in which the whole request is ready for a departure, per setting;
+    each curve ends at the earliest deadline of competing open work."""
     plt = _plt()
-    plt.rcParams.update({"font.size": 9.5, "axes.titlesize": 10, "legend.fontsize": 8.5})
-    candidates = sorted(set(frame["departure"]) - {REFERENCE})
-    s = table[table["volume"] == NAMES["realistic"]].set_index("departure").loc[candidates]
-    figure, (left, right) = plt.subplots(1, 2, figsize=(7.0, 3.0),
-                                         gridspec_kw={"width_ratios": [1.15, 1]})
-    x = np.arange(len(candidates))
-    left.plot(x, 100 * s["check_feasible_share"], color=GREY, ls=":", lw=1.5,
-              label="Capacity check says feasible")
-    left.plot(x, 100 * s["order_on_time"], color=GREY, ls="-", lw=1.2, marker="s", ms=3.5,
-              label="Single orders on time")
-    left.errorbar(x, 100 * s["p"], yerr=[100 * (s["p"] - s["p_low"]), 100 * (s["p_high"] - s["p"])],
-                  color=BLUE, marker="o", ms=5, lw=1.8, capsize=3,
-                  label="Whole request ready (95 % CI)")
-    left.legend(loc="lower right", frameon=False, fontsize=8)
-    left.set_xticks(x, candidates)
-    left.set_xlabel("Requested departure")
-    left.set_ylabel("Share (%)")
-    left.set_ylim(0, 110)
-    left.grid(axis="y", color=GRID, lw=0.6)
-
-    g = frame[(frame["volume"] == "realistic") & (frame["departure"] == candidates[0])]
-    ready = np.sort((g["ready_s"] - THU) / 3600)
-    right.step(ready, 100 * np.arange(1, len(ready) + 1) / len(ready), where="post",
-               color=BLUE, lw=1.8)
-    est = check[(check["volume"] == "realistic") & (check["departure"] == candidates[0])][
-        "est_ready_h"].mean()
-    right.axvline(est, color=GREY, ls=":", lw=1.5)
-    right.text(est + 0.02, 88, "capacity\nestimate", color=GREY, fontsize=8)
-    for dep in candidates[:3:2]:
-        h, mm = map(int, dep.split(":"))
-        deadline = h + mm / 60 - STAGING / 3600
-        right.axvline(deadline, color=MUTED, lw=0.8, ls="--")
-        right.text(deadline + 0.02, 8, f"deadline for\n{dep}", fontsize=7.5, color=MUTED)
-    right.set_xlim(9.85, 11.35)
-    right.set_xticks([10, 10.5, 11], ["10:00", "10:30", "11:00"])
-    right.set_xlabel("Whole request picked at")
-    right.set_ylabel("Runs (%)")
-    right.set_ylim(0, 105)
-    right.grid(axis="y", color=GRID, lw=0.6)
+    plt.rcParams.update({"font.size": 9.5, "axes.titlesize": 10, "legend.fontsize": 8})
+    styles = {"main": (BLUE, "-", 2.0), "0830": (GREEN, "--", 1.4),
+              "1030": (ORANGE, "--", 1.4), "staff2": (GREY, ":", 1.6)}
+    figure, axes = plt.subplots(1, 2, figsize=(7.0, 3.0), sharey=True)
+    x = np.arange(10.0, 13.01, 1 / 60)          # departure, hours of Thursday
+    for ax, volume in zip(axes, ("realistic", "full")):
+        for setting, (colour, ls, lw) in styles.items():
+            g = frame[(frame["volume"] == volume) & (frame["setting"] == setting)]
+            if g.empty:
+                continue
+            ready = (g["ready_s"].to_numpy() - THU) / 3600
+            limit = (g["limit_s"].min() - THU) / 3600 + STAGING / 3600
+            share = np.array([(ready <= d - STAGING / 3600).mean() for d in x])
+            keep = x < limit
+            ax.plot(x[keep], 100 * share[keep], color=colour, ls=ls, lw=lw,
+                    label=DEPARTURE_SETTINGS[setting], drawstyle="steps-post")
+        g = frame[(frame["volume"] == volume) & (frame["setting"] == "main")]
+        for departure in CANDIDATES:
+            h, m = map(int, departure.split(":"))
+            d = h + m / 60
+            k = int(((g["ready_s"] - THU) / 3600 <= d - STAGING / 3600).sum())
+            low, high = clopper_pearson(k, len(g))
+            p = k / len(g)
+            ax.errorbar([d], [100 * p], yerr=[[100 * (p - low)], [100 * (high - p)]],
+                        color=BLUE, marker="o", ms=4, capsize=2.5, lw=1.2)
+        ax.set_title(NAMES[volume].capitalize())
+        ax.set_xticks([10, 11, 12, 13], ["10:00", "11:00", "12:00", "13:00"])
+        ax.set_xlabel("Requested departure")
+        ax.set_ylim(0, 105)
+        ax.grid(axis="y", color=GRID, lw=0.6)
+    axes[0].set_ylabel("Whole request ready (% of runs)")
+    axes[1].legend(loc="upper left", frameon=False)
     figure.tight_layout()
     _save(plt, figure, "final_part3")
 

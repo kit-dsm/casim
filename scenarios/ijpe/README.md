@@ -81,7 +81,7 @@ python -m scripts.ijpe.report validation                          # Tables 1, S1
 python -m casim run scenarios/ijpe sweep=part2 --workers 8        # 660 runs
 python -m casim run scenarios/ijpe sweep=sensitivity --workers 8  # 480 runs
 python -m scripts.ijpe.report part2
-python -m casim run scenarios/ijpe sweep=departure --workers 8    # 480 runs
+python -m casim run scenarios/ijpe sweep=departure --workers 8    # 500 runs
 python -m scripts.ijpe.report departure
 ```
 
