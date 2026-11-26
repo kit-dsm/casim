@@ -36,11 +36,15 @@ open at the end of a shift is picked in the next. `source.py` adds, from `source
 - `roster`: every day 05:30 to 14:30, 21, 17, 16, 19, 15 and 7 pickers (the logins with
   work in aisles 1 to 8, staffing L of the validation), two 30-minute breaks at 08:30 and
   11:30 (assumed times); every picker-day begins with the first setup of 215 s. The
-  partner's login-days (25, 17, 19, 20, 18, 7) are staffing P;
+  partner's login-days (25, 17, 19, 20, 18, 7) are staffing P. `arrivals: first_activity`
+  (a sensitivity, staffing LG) lets each zone login arrive at its first recorded
+  confirmation less the first setup, rounded down to the quarter hour;
 - `due_dates`: the synthetic dispatch plan (`docs/ijpe/departure_fallback.md`): a store's
   slot at 10, 12, 14 or 16 h minus 30 minutes of staging;
 - `times`: each line's and setup's time drawn from the fit with `seed`; the pickers plan
   with the means. `fit: non_picking` takes the simulated day's held-out fit;
+  `non_picking/week_without_long_gaps.json` is the fit without the silent spells of at
+  least 10 minutes (a lower-workload bound, `python -m scripts.ijpe.fit --without-long-gaps`);
 - `disruptions`: what the variants add.
 
 ## Variants
@@ -72,12 +76,17 @@ EDD whenever a picker becomes idle while work is left).
 
 ## Sweeps and reports
 
-Every result of the revision is a sweep of this scenario and one report:
+Every result of the revision is a sweep of this scenario and one report. The paper's data
+section, validation and baseline week (Sections 4.3, 5.2 and 5.3: EDD pull, no disruption)
+come from the sweeps `holdout`, `throughput` and `baseline` and are assembled, with their
+interpretation, by the notebook `data/notebooks/paper_results.ipynb` (ignored, like the data;
+it reuses the functions of `scripts/ijpe/report.py`).
 
 ```bash
 python -m casim run scenarios/ijpe sweep=holdout --workers 8      # 720 runs
-python -m casim run scenarios/ijpe sweep=throughput --workers 8   # 120 runs
+python -m casim run scenarios/ijpe sweep=throughput --workers 8   # 180 runs (L, P, LG)
 python -m scripts.ijpe.report validation                          # Tables 1, S1, 2, 3, Figures X, S1, Y
+python -m casim run scenarios/ijpe sweep=baseline --workers 8     # 120 week runs, EDD pull
 python -m casim run scenarios/ijpe sweep=part2 --workers 8        # 660 runs
 python -m casim run scenarios/ijpe sweep=sensitivity --workers 8  # 480 runs
 python -m scripts.ijpe.report part2

@@ -7,14 +7,18 @@ Supports `docs/ijpe/validation_section.md`. All runs of 24 November 2026.
 | Analysis | Runs | Configuration | Report |
 |---|---|---|---|
 | Execution-time holdout | `casim run scenarios/ijpe sweep=holdout` | each day alone (`source.days`), EDD pull, pickers present until every order is picked; fit `non_picking` (each day's fit on the other five days), `non_picking_without_first_lines` (first-line sensitivity), `non_picking/week.json` (in sample); 40 seeds each | `python -m scripts.ijpe.report validation` |
-| System-level check | `casim run scenarios/ijpe sweep=throughput` | each day alone, the default configuration (breaks 08:30 and 11:30, first setup per picker-day, EDD pull, fit on all six days), staffing L and P, seeds 0-9 | the same |
+| System-level check | `casim run scenarios/ijpe sweep=throughput` | each day alone, the default configuration (breaks 08:30 and 11:30, first setup per picker-day, EDD pull, fit on all six days), staffing L, P and LG (L arriving at first activity, `source.roster.arrivals=first_activity`), seeds 0-9 | the same |
+| Baseline week | `casim run scenarios/ijpe sweep=baseline` | the six days as one stream, EDD pull, no disruption, twelve settings (main and one changed assumption each), seeds 0-9 | `scenarios/ijpe/data/notebooks/paper_results.ipynb` |
 
 Outputs (ignored) go to `scenarios/ijpe/outputs/<sweep>/` and `outputs/report/`. The data
 chain is `scripts/ijpe/data.py` (cache, canonical tables, scenario selections) and
 `scripts/ijpe/fit.py` (the fits, also with `--without-first-lines`).
 Rebuilt on 25 November 2026: the six fits without first-line samples came out byte-identical
 to the earlier ones, and Tables 2 and 3 of the validation section were reproduced exactly
-from the runs.
+from the runs. Checked on 26 November 2026, after C18 and C19: a throughput run
+(Thursday, seed 3) and a holdout run (Tuesday, held-out fit, seed 7) rerun with the current
+code give byte-identical tours, picks and orders, so the stored runs of both sweeps stand;
+only the LG runs were added.
 
 ## Checks of the execution-time comparison
 

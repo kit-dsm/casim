@@ -1,0 +1,19 @@
+# The baseline week of the revision (paper Section 5.3; notebook
+# data/notebooks/paper_results.ipynb): the six recorded days as one order stream,
+# no disruption, EDD pull (the default decisions: each idle picker takes the open
+# tour due first, as the warehouse's WMS sends the next order by staging time),
+# ten process-time seeds. The settings vary one assumption each against main.
+setting:
+  main: {}
+  staff_P: {source.roster.pickers: [25, 17, 19, 20, 18, 7]}
+  staff_minus2: {source.roster.pickers: [19, 15, 14, 17, 13, 5]}
+  first_activity: {source.roster.arrivals: first_activity}
+  line_minus10: {source.times.line_scale: 0.9}
+  line_plus10: {source.times.line_scale: 1.1}
+  speed_minus10: {source.pickers.speed: 2075.4}
+  speed_plus10: {source.pickers.speed: 2536.6}
+  no_long_gaps: {source.times.fit: non_picking/week_without_long_gaps.json}
+  central: {source.due_dates.profile: central}
+  no_staging: {source.due_dates.staging_minutes: 0}
+  bucket: {source.due_dates.profile: bucket}
+source.times.seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]

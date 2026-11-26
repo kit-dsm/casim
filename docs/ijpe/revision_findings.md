@@ -60,6 +60,16 @@ These runs used the earlier selections (area share 0.20, 1 TE = 0.445 m³; "seve
 now the full warehouse volume) and predate the break-end fix (C18 of the plan), which
 changes the push policies; the comparison is to be repeated before it is cited.
 
+Repeated on 26 November for the baseline week only (EDD pull, no disruption, current
+roster and selections, seeds 0–9, sweep `baseline`, setting `no_long_gaps`; the fit is
+`python -m scripts.ijpe.fit --without-long-gaps`, which removes the setup and line samples of
+at least 10 minutes from `week.json`: 12 % of setup samples and 64 % of setup time, 0.1 % of
+line samples and 5.4 % of line time). Tour time falls from 608 to 524 picker-hours and the
+busy share of Tuesday to Thursday from 85 % to 74 % of the shift; the baseline's service is
+the same (0.1 against 0 late orders). The silent spells set how close the loaded days are to
+the capacity limit, not the baseline's service. The Part II and Part III rows above are not
+repeated.
+
 The Part II policy differences come mostly from carry-over to later days, which exists under
 A and not under B. The Part III departure threshold is conditional on A. B is a
 lower-workload bound, not a candidate model.

@@ -4,7 +4,18 @@ Revision due 27 December 2026. This plan answers the reviews of 4 August (review
 
 The plan is organised by what the response letter has to show, and every task names the comment it answers. Tasks are marked **must** (the response is not credible without it), **should** (strengthens a claim the reviewers question) or **could** (only if time remains after the checkpoint of 6 December). A task that answers no comment and is not a prerequisite of one is not part of this plan.
 
-## State on 25 November
+## State on 26 November
+
+Decided 26 November: the paper's data section, validation and baseline (Sections 4.3, 5.2
+and 5.3) evaluate one policy, the EDD pull, without disruptions. The notebook
+`scenarios/ijpe/data/notebooks/paper_results.ipynb` (ignored, it reads the confidential
+tables) produces their tables, figures and interpretation from the sweeps `holdout`,
+`throughput` and `baseline`, reusing `scripts/ijpe/report.py`. The stored `holdout` and
+`throughput` runs reproduce byte-identically under the current code (after C18 and C19).
+Added on 26 November, both scenario-level: the staffing sensitivity LG (arrival at each zone
+login's first recorded activity, `source.roster.arrivals`) and the fit without the silent
+spells of at least 10 minutes (`python -m scripts.ijpe.fit --without-long-gaps`, the
+comparison of `docs/ijpe/revision_findings.md`, Section 4, repeated on the baseline).
 
 The repository was simplified to what the paper uses. `scenarios/ijpe` is the one scenario
 of the case: the recorded week with the validated configuration (staffing L, two breaks,
@@ -23,7 +34,7 @@ reports were removed with the simplification.
 
 The revision presents the case as a practitioner-oriented evaluation in three parts, each answering what a warehouse has to see before it uses a simulation for decisions. The word "usability" is avoided, since it implies a user study. The three parts answer the novelty comments of both reviewers: the contribution is not simulation as such but the path from a credible model to what-if analysis to decision support, which also maps onto the maturity levels of the digital-twin literature Rev1 asks for.
 
-1. **Credibility** (P1.7). What the model reproduces and what it does not, per component, with held-out metrics. The result defines the validity envelope: throughput and on-time completion up to midday, compared between policies with common random numbers; no picker-level predictions. Parts 2 and 3 report only measures inside it.
+1. **Credibility** (P1.7). What the model reproduces and what it does not, per component, with held-out metrics. The result defines the validity envelope (status 26 November, `docs/ijpe/validation_section.md`): throughput up to midday on Tuesday to Thursday, where staffing L (all present from 05:30) runs 3 to 8 points ahead of the record and LG (arrival at first activity) within 6 points of it; whole-day completion under L; not the light days' intra-day pace (Saturday, Monday, Friday, where CASIM is 44 to 286 min ahead at the 50 % point), single orders or single pickers. Parts 2 and 3 report only measures inside it.
 2. **What-if analysis** (P4.1, P4.2, P4.4). One question: when something unexpected happens during the shift (a truck leaves earlier, an urgent order arrives, volume moves to another day), does the area still finish on time, and does replanning help compared with not replanning? Each scenario (S1 to S4 and S2+S4) runs at two volumes, the paper's full volume (worst case) and about a fifth of it (realistic, an assumption), under two to four policies, with ten seeds each (lean design, decided 21 November).
 3. **Decision support** (P4.8; decided 22 November, redesigned 25 November). Given an earlier departure request, how likely is the area to have the goods ready, and what does it cost the other orders: the departure-feasibility study on Scenario 2 (sweep `departure`, redesigned 25 November, P4.8), a simulation-based feasibility assessment under uncertainty, not a policy optimization.  P4.3 is reduced to a statement in Part II (one candidate per decision, so no selection), and P4.7 to a conditional break-even (P5). Part III adds only the sensitivities of P4.8 (request time, two pickers fewer).
 

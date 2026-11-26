@@ -30,7 +30,12 @@ case says happens to them and no decision controls, each from one parameter of
 - ``roster``: per day of ``days``, ``pickers`` pickers arrive at the shift
   start, take the ``breaks`` (the same list for everyone) and leave at the
   shift end; each departure waits for the running tour. Every picker-day begins
-  with the first setup ``times.first_setup_s``;
+  with the first setup ``times.first_setup_s``. With ``arrivals:
+  first_activity`` (a sensitivity) the pickers of a day are its zone logins
+  (the logins of ``lines.csv``), and each arrives at its first recorded
+  confirmation of the day (``records.csv``) less the first setup, rounded down
+  to the quarter hour, not before the shift start; it takes only the breaks
+  that begin after its arrival. This is first activity, not observed presence;
 - ``times``: the realized time of every line and setup drawn from the fit
   (``scripts/ijpe/fit.py``) with ``seed``, from a stream keyed by seed, epoch
   and order (lines) or picker (setups), so every policy of a replication meets
@@ -251,17 +256,37 @@ class ScenarioSource:
         breaks = [(clock(a), clock(b)) for a, b in self.roster.get("breaks", ())]
         if not start < end or any(not start <= a < b <= end for a, b in breaks):
             raise ValueError("roster: the shift must end after it starts, breaks lie inside it")
-        for day in self.days:
-            midnight, count = self.at(day), int(rostered[day])
-            for picker in range(count):
-                self._events.append(PickerArrival(midnight + start, picker))
-                self._events.append(PickerDeparture(midnight + end, picker))
-            self._events += [PickerDeparture(midnight + a, picker, duration=b - a)
-                             for picker in range(count) for a, b in breaks]
-
-        # Times: drawn from the fit; the pickers plan with the means.
         fit = self.fit()
         first_setup = float(self.times.get("first_setup_s", np.mean(fit["setup_s"])))
+        arrivals_rule = self.roster.get("arrivals", "shift")
+        if arrivals_rule not in ("shift", "first_activity"):
+            raise ValueError("roster arrivals: shift or first_activity")
+        if arrivals_rule == "first_activity":
+            lines = pd.read_csv(self.data_dir / "lines.csv", usecols=["order_id", "picker"],
+                                dtype={"picker": str})
+            days_of = pd.read_csv(self.data_dir / "orders.csv", usecols=["order_id", "day"])
+            logins = lines.merge(days_of, on="order_id").groupby("day")["picker"].unique()
+            records = pd.read_csv(self.data_dir / "records.csv", dtype={"picker": str},
+                                  parse_dates=["end"])
+        for day in self.days:
+            midnight, count = self.at(day), int(rostered[day])
+            starts = [start] * count
+            if arrivals_rule == "first_activity":
+                mine = records[(records["pick_date"] == day)
+                               & records["picker"].isin(set(logins[day]))]
+                first = (mine.groupby("picker")["end"].min() - pd.Timestamp(day)
+                         ).dt.total_seconds() - first_setup
+                if len(first) != count:
+                    raise ValueError(f"roster arrivals first_activity: {day} has "
+                                     f"{len(first)} zone logins, not {count} pickers")
+                starts = sorted(max(start, np.floor(t / 900) * 900) for t in first)
+            for picker in range(count):
+                self._events.append(PickerArrival(midnight + starts[picker], picker))
+                self._events.append(PickerDeparture(midnight + end, picker))
+                self._events += [PickerDeparture(midnight + a, picker, duration=b - a)
+                                 for a, b in breaks if a >= starts[picker]]
+
+        # Times: drawn from the fit; the pickers plan with the means.
         apply_fitted_times(self.domain, fit, int(self.times["seed"]),
                            int(self.epoch.strftime("%Y%m%d")),
                            [a.order for a in arrivals.values()],

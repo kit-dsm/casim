@@ -27,6 +27,7 @@ source:
     pickers: [21, 17, 16, 19, 15, 7]    # the logins with work in aisles 1 to 8 (L); the partner's
                                         # login-days are 25, 17, 19, 20, 18, 7 (P, a sensitivity)
     breaks: [["08:30", "09:00"], ["11:30", "12:00"]]   # two 30-minute breaks; the times are assumed
+    arrivals: shift                     # everyone at the shift start; first_activity: a sensitivity
   due_dates:                            # synthetic dispatch plan, docs/ijpe/departure_fallback.md
     hours: [10, 12, 14, 16]             # truck departures; an order is due staging_minutes earlier
     staging_minutes: 30

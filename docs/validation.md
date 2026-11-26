@@ -157,14 +157,16 @@ not been recomputed since.
 | Planned drafts kept their times after a delay | Commitment policies read infeasible starts | Queue projection includes drafts |
 | Stream end signalled by an event no code emitted, and that bypassed conditions | Dead configuration | Removed |
 
-Open defects are listed in `docs/development.md`, among them the Kris loader, the disruption
-event of the IJPE study that cancels tours itself, and the analytic waiting rule's precondition,
-which is encoded as a decision condition.
+Open defects are listed in `docs/development.md`, among them the Kris loader and the analytic
+waiting rule's precondition, which is encoded as a decision condition. The IJPE disruption event
+changes deadlines only and cancels nothing; cancellation is a property of the replanning
+decision's scope.
 
 ## Baseline tiers
 
 The baselines detect behaviour changes. They are a regression set with one run per code path,
-not a study: 26 scenario configurations (the five IJPE configurations are not runnable yet), 13
+not a study: 26 scenario configurations (the three IJPE configurations run only with the
+confidential data), 13
 L1 runs (one per instance set and pipeline), 10 L2 runs (one cell per target, storage, rule and
 arrival mode, plus a high-load and a capacity-75 cell) and 16 L3 runs (one per stratum and
 depot). Each record holds the KPIs, the decisions, the committed tours, the audit findings, the

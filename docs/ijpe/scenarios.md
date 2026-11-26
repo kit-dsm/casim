@@ -367,10 +367,13 @@ main point uses a request at least one hour before the deadline (09:30), and the
 submitted 10:30 is reported as the short-notice case. The user decides whether
 to switch to the hourly plan instead; that would change the baseline of P3.
 
-**Envelope (P1.7).** Throughput is validated by 10:00 and 12:00 (4 % and 7 %
-behind over six days); end of day, picker finish times and busy shares are not.
-All new deadlines (09:30 to 10:30) and the capacity shortfall up to 12:00 lie
-inside. Outside, and reported only as policy comparisons: unaffected deadlines
+**Envelope (P1.7).** Throughput up to midday on Tuesday to Thursday: there
+staffing L runs 3 to 8 points ahead of the record at 10:00 and 12:00 and the
+first-activity arrivals (LG) within 6 points of it (`docs/ijpe/validation_section.md`,
+Table 2); on Saturday, Monday and Friday CASIM is far ahead of the record and the
+intra-day pace is not reproduced. Picker finish times are not validated. The new
+deadlines of S2, S3 and S4 (09:30 to 10:30, Wednesday and Thursday) lie inside;
+S1 (Monday) lies on a day whose pace is not reproduced. Outside, and reported only as policy comparisons: unaffected deadlines
 at 13:30 and 15:30, truck waiting of the afternoon groups, carry-over into the
 next morning, and S4's effect on Wednesday after 12:00 and on Thursday after
 12:00.

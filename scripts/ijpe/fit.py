@@ -47,6 +47,7 @@ their records, the walk at the scenario's speed.
 
     python -m scripts.ijpe.fit
     python -m scripts.ijpe.fit --without-first-lines   # the first-line sensitivity
+    python -m scripts.ijpe.fit --without-long-gaps     # week.json without spells >= 10 min
 
 Prints aggregates only.
 """
@@ -447,9 +448,28 @@ def without_first_lines() -> None:
               f"{[round(float(np.mean(c)), 1) for c in result['line_s']]}")
 
 
+def without_long_gaps() -> None:
+    """``week.json`` without the setup and line samples of at least ``BREAK_MIN_S``: the
+    silent spells that are not taken as breaks (docs/ijpe/revision_findings.md, Section 4).
+    A lower-workload bound for a sensitivity, not a candidate model: the removed time is
+    not placed elsewhere."""
+    week = json.loads((FIT_DIR / "week.json").read_text())
+    short = {"setup_s": [s for s in week["setup_s"] if s < BREAK_MIN_S],
+             "line_s": [[s for s in c if s < BREAK_MIN_S] for c in week["line_s"]]}
+    for key, before, after in (("setup", [week["setup_s"]], [short["setup_s"]]),
+                               ("line", week["line_s"], short["line_s"])):
+        n0, n1 = sum(map(len, before)), sum(map(len, after))
+        t0, t1 = sum(map(sum, before)), sum(map(sum, after))
+        print(f"{key} samples kept {n1} of {n0}, time kept {t1 / t0:.1%}")
+    (FIT_DIR / "week_without_long_gaps.json").write_text(json.dumps({**week, **short}))
+
+
 def main() -> None:
     if "--without-first-lines" in sys.argv:
         without_first_lines()
+        return
+    if "--without-long-gaps" in sys.argv:
+        without_long_gaps()
         return
     observed = {}
     for day in STUDY_DAYS:

@@ -67,8 +67,8 @@ def _plt():
 
 def _save(plt, figure, stem: str) -> None:
     FIGURES.mkdir(parents=True, exist_ok=True)
-    for suffix in ("png", "pdf"):
-        figure.savefig(FIGURES / f"{stem}.{suffix}")
+    figure.savefig(FIGURES / f"{stem}.png")
+    figure.savefig(FIGURES / f"{stem}.pdf", metadata={"CreationDate": None})   # byte-stable
     plt.close(figure)
 
 
@@ -286,7 +286,8 @@ def plot_heldout_days(cohort: pd.DataFrame, draws: dict[str, pd.DataFrame]) -> N
     _save(plt, figure, "execution_time_days_heldout")
 
 
-def holdout_report(export: pd.DataFrame) -> None:
+def holdout_report(export: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Tables 1 and S1 (all fits, groups and days) and the routes inside the intervals."""
     holdout = runs("holdout")
     distance = GridLayout().build(CANONICAL / "layout.csv")[0].layout_network.distance_matrix
     every = pd.concat([observed(day, export, distance) for day in STUDY_DAYS])
@@ -324,6 +325,7 @@ def holdout_report(export: pd.DataFrame) -> None:
           f"{route['diff_s'].median():.1f} s")
     plot_heldout(cohort, pd.concat(draws["heldout"].values()), pooled.loc["heldout"])
     plot_heldout_days(cohort, draws["heldout"])
+    return table, route
 
 
 # Validation, Section 2: system-level throughput
@@ -333,8 +335,8 @@ def holdout_report(export: pd.DataFrame) -> None:
 # days, staffing L (primary) and P (sensitivity). Reference: the WMS completion of each
 # order, its last ENDE_ZEIT.
 
-STAFFING = {"L": list(SOURCE.roster.pickers),
-            "P": list(source_config(sweep("throughput")["staffing"]["P"]).roster.pickers)}
+STAFFING = {name: list(source_config(case).roster.pickers)
+            for name, case in sweep("throughput")["staffing"].items()}
 GRID_H = np.arange(SHIFT_START_H, 20.01, 0.25)
 
 
@@ -354,7 +356,7 @@ def _quantile(s: pd.Series, p: float) -> float:
     return float(np.quantile(s[np.isfinite(s)], p)) if np.isfinite(s).any() else np.inf
 
 
-def throughput_report(export: pd.DataFrame) -> None:
+def throughput_report(export: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Table 2, Figure Y and Table 3."""
     record, throughput = wms_completion(), runs("throughput")
     curves, rows = [], []
@@ -393,18 +395,21 @@ def throughput_report(export: pd.DataFrame) -> None:
     _write(table, "throughput", index=False)
     print(table.round(3).to_string(index=False))
     plot_throughput(curves, record)
-    utilisation(export, throughput)
+    return table, utilisation(export, throughput)
 
 
 def plot_throughput(curves: pd.DataFrame, record: dict[str, pd.Series]) -> None:
-    """Figure Y: L primary, P as staffing sensitivity; band: min-max over the seeds."""
+    """Figure Y: L primary, P and LG as staffing sensitivities; band: min-max over the seeds."""
     plt = _plt()
     figure, axes = plt.subplots(2, 3, figsize=(7.2, 4.8), sharex=True, sharey=True)
     for ax, day in zip(axes.flat, STUDY_DAYS):
         for staffing, color, lw, alpha, label in (
                 ("P", "#9a9a9a", 1.0, 0.0, "CASIM, P (sensitivity), mean of 10 seeds"),
+                ("LG", "#d9822b", 1.0, 0.0, "CASIM, L from first activity (sensitivity), mean"),
                 ("L", "#2a78d6", 1.5, 0.25, "CASIM, L (primary), mean and range of 10 seeds")):
             g = curves[(curves.day == day) & (curves.staffing == staffing)]
+            if g.empty:
+                continue
             band = g.groupby("hour")["done"].agg(["mean", "min", "max"])
             if alpha:
                 ax.fill_between(band.index, band["min"], band["max"], color=color,
@@ -424,13 +429,13 @@ def plot_throughput(curves: pd.DataFrame, record: dict[str, pd.Series]) -> None:
     for ax in axes[:, 0]:
         ax.set_ylabel("Share of the day's\norders completed")
     handles, labels = axes[0, 0].get_legend_handles_labels()
-    figure.legend(handles[::-1], labels[::-1], loc="lower center", ncol=3, frameon=False,
-                  fontsize=6.8, bbox_to_anchor=(0.5, -0.02))
-    figure.tight_layout(rect=(0, 0.05, 1, 1))
+    figure.legend(handles[::-1], labels[::-1], loc="lower center", ncol=2, frameon=False,
+                  fontsize=6.8, bbox_to_anchor=(0.5, -0.04))
+    figure.tight_layout(rect=(0, 0.07, 1, 1))
     _save(plt, figure, "system_level")
 
 
-def utilisation(export: pd.DataFrame, throughput: pd.DataFrame) -> None:
+def utilisation(export: pd.DataFrame, throughput: pd.DataFrame) -> pd.DataFrame:
     """Table 3: busy share of the shift per day, from confirmations and the runs.
 
     WMS, for the zone logins of the day (the L population), all their records with a
@@ -483,9 +488,10 @@ def utilisation(export: pd.DataFrame, throughput: pd.DataFrame) -> None:
     table = pd.concat([table, pd.DataFrame([total])], ignore_index=True)
     _write(table, "utilisation", index=False)
     print(table.round(3).to_string(index=False))
+    return table
 
 
-def dispatch_plan_audit() -> None:
+def dispatch_plan_audit() -> pd.DataFrame:
     """The synthetic dispatch plan against the WMS (docs/ijpe/departure_fallback.md): the
     store's slot minus the staging time, against each order's recorded completion, for the
     profiles loose and central."""
@@ -515,6 +521,7 @@ def dispatch_plan_audit() -> None:
         ignore_index=True)
     _write(table, "dispatch_plan", index=False)
     print(table.to_string(index=False, float_format=lambda x: f"{x:.3f}"))
+    return table
 
 
 def validation() -> None:
