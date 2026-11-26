@@ -3,7 +3,9 @@
 # The stores of S2 ask at Thursday 09:30 for the 11:00 departure. Under EDD pull
 # the group goes first whatever its new deadline as long as no other open work
 # is due before that deadline: at 09:30 the open Thursday work is due at 13:30
-# and later. So one run per seed gives the time the whole group is ready, and
+# and later (in 8 of the 50 seeds one to four orders of the 12:00 slot are still
+# open, and the report does not read 12:00 and 12:30 for those seeds). So one
+# run per seed gives the time the whole group is ready, and
 # with it the readiness for every departure d (ready by d minus staging); the
 # report checks the condition per run and reads a departure only below the
 # earliest deadline of the competing open work. The undisturbed run of the

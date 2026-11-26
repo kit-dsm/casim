@@ -545,7 +545,6 @@ NOON = 12 * 3600.0
 SETTINGS = {"main": "Main", "line_minus10": "Line time -10 %", "line_plus10": "Line time +10 %",
             "speed_minus10": "Walk speed -10 %", "speed_plus10": "Walk speed +10 %",
             "staff_minus2": "Two pickers fewer", "no_staging": "No staging",
-            "central": "Deadlines: central profile",
             "bucket": "Deadlines: hourly bucket (submitted)"}
 NAMES = {"S1": "S1", "S2": "S2", "S3": "S3", "S4": "S4", "S24": "S2+S4",
          "realistic": "realistic volume", "full": "full warehouse volume"}
@@ -556,6 +555,8 @@ def part2_runs() -> pd.DataFrame:
     """The runs of sweeps part2 (setting main) and sensitivity: policy, scenario, volume
     (realistic or full warehouse volume), setting, seed and folder."""
     frame = pd.concat([runs("part2").assign(setting="main"), runs("sensitivity")])
+    # Only the settings the sweep still lists (folders of dropped settings stay on disk).
+    frame = frame[frame["setting"].isin({"main", *sweep("sensitivity")["setting"]})]
     frame["policy"] = frame["decisions"].map(POLICIES)
     full = frame["scenario"].str.endswith("_full")
     frame["volume"] = np.where(frame["scenario"] == "base", "",
@@ -682,7 +683,6 @@ def part2() -> None:
         for policy, g in by.items():
             cells.append({"scenario": NAMES[scenario], "volume": NAMES[volume], "policy": policy,
                           "affected": int(g["affected"].iloc[0]),
-            "picked_before_mean": g["picked_before"].mean(),
                           "on_time_mean": g["aff_on_time"].mean(),
                           "on_time_sd": g["aff_on_time"].std(),
                           "aff_tard_mean": g["aff_tard_min"].mean(),
@@ -912,9 +912,14 @@ def readiness(row, base: Path) -> dict:
     ref = reference.loc[unaffected.index]
     late = unaffected["completion"].fillna(np.inf) > unaffected["due_date"]
     late_ref = ref["completion"].fillna(np.inf) > ref["due_date"]
-    end = orders["completion"].max()
-    tardy_h = (unaffected["completion"].fillna(end) - unaffected["due_date"]).clip(lower=0) / 3600
-    tardy_ref = (ref["completion"].fillna(end) - ref["due_date"]).clip(lower=0) / 3600
+    # Tardiness within Thursday's shift: an order left at the shift end waits overnight,
+    # and which orders those are swings with the order of work, so the minutes stop at
+    # the shift end and the carried orders count in extra_late_thu.
+    end = THU + SHIFT_END_H * 3600
+    tardy_h = (unaffected["completion"].clip(upper=end).fillna(end)
+               - unaffected["due_date"]).clip(lower=0) / 3600
+    tardy_ref = (ref["completion"].clip(upper=end).fillna(end)
+                 - ref["due_date"]).clip(lower=0) / 3600
     inside = unaffected["due_date"] <= ENVELOPE
     return {"affected": len(affected), "ready_s": float(done.max()),
             "picked_before": int((done <= row.request).sum()),
@@ -924,8 +929,8 @@ def readiness(row, base: Path) -> dict:
             "extra_late_thu": int((late & thursday).sum() - (late_ref & thursday).sum()),
             "extra_late_thu_inside": int((late & thursday & inside).sum()
                                          - (late_ref & thursday & inside).sum()),
-            "extra_tard_min_thu": float(60 * (tardy_h[thursday].sum()
-                                              - tardy_ref[thursday].sum())),
+            "extra_tard_min_shift": float(60 * (tardy_h[thursday].sum()
+                                                - tardy_ref[thursday].sum())),
             "base_late_thu": int((late_ref & thursday).sum())}
 
 
@@ -1032,7 +1037,7 @@ def departure() -> None:
             "extra_late_thu_max": g["extra_late_thu"].max(),
             "extra_late_thu_inside_mean": g["extra_late_thu_inside"].mean(),
             "share_seeds_extra_late": (g["extra_late_thu"] > 0).mean(),
-            "extra_tard_min_thu_mean": g["extra_tard_min_thu"].mean()})
+            "extra_tard_min_shift_mean": g["extra_tard_min_shift"].mean()})
         for departure in CANDIDATES:
             h, m = map(int, departure.split(":"))
             deadline = THU + h * 3600 + m * 60 - STAGING

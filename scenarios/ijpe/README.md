@@ -88,7 +88,7 @@ python -m casim run scenarios/ijpe sweep=throughput --workers 8   # 180 runs (L,
 python -m scripts.ijpe.report validation                          # Tables 1, S1, 2, 3, Figures X, S1, Y
 python -m casim run scenarios/ijpe sweep=baseline --workers 8     # 120 week runs, EDD pull
 python -m casim run scenarios/ijpe sweep=part2 --workers 8        # 660 runs
-python -m casim run scenarios/ijpe sweep=sensitivity --workers 8  # 480 runs
+python -m casim run scenarios/ijpe sweep=sensitivity --workers 8  # 440 runs
 python -m scripts.ijpe.report part2
 python -m casim run scenarios/ijpe sweep=departure --workers 8    # 500 runs
 python -m scripts.ijpe.report departure
