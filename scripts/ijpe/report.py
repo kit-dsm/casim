@@ -789,33 +789,36 @@ BLUE, ORANGE, PURPLE, GREY, GREEN = "#2a78d6", "#eb6834", "#7b5ea7", "#8a8984", 
 
 
 def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
-    """Affected orders on time by scenario and policy (realistic volume), and the
+    """Affected orders on time by scenario and policy, one panel per volume, and the
     sensitivity of S2 under EDD pull and re-plan."""
     plt = _plt()
     plt.rcParams.update({"font.size": 9.5, "axes.titlesize": 10, "legend.fontsize": 8.5})
-    m = main_p[main_p["volume"] == "realistic"]
     scenarios = ["S1", "S2", "S3", "S4", "S24"]
     policies = (("EDD", BLUE, "o", "EDD pull"), ("ROL", PURPLE, "D", "Rolling, n = 1"),
                 ("SUB", ORANGE, "s", "Re-plan unstarted"), ("REB", GREEN, "^", "Rebalance"),
                 ("NOR", GREY, "v", "No reaction"))
-    figure, axis = plt.subplots(figsize=(6.6, 3.2))
-    for k, (policy, color, marker, label) in enumerate(policies):
-        x = np.arange(len(scenarios)) + (k - (len(policies) - 1) / 2) * 0.15
-        ci = [interval(100 * m[(m["scenario"] == sc) & (m["policy"] == policy)]["aff_on_time"])
-              for sc in scenarios]
-        axis.vlines(x, np.clip([c[1] for c in ci], 0, 100), np.clip([c[2] for c in ci], 0, 100),
-                    color=color, lw=1.5)
-        axis.scatter(x, [c[0] for c in ci], color=color, marker=marker, s=34, zorder=3,
-                     edgecolor="white", lw=0.6, label=label)
-    affected = m.groupby("scenario")["affected"].first()
-    axis.set_xticks(range(len(scenarios)),
-                    [f"{NAMES[sc]}\n{affected[sc]} order{'s' if affected[sc] > 1 else ''}"
-                     for sc in scenarios])
-    axis.set_ylabel("Affected orders on time (%)")
-    axis.set_ylim(-5, 105)
-    axis.grid(axis="y", color=GRID, lw=0.6)
-    axis.legend(loc="upper center", ncol=5, bbox_to_anchor=(0.5, 1.16), frameon=False,
-                handletextpad=0.3, columnspacing=1.2)
+    figure, axes = plt.subplots(2, 1, figsize=(6.6, 5.6), sharey=True)
+    for axis, volume in zip(axes, ("realistic", "full")):
+        m = main_p[main_p["volume"] == volume]
+        for k, (policy, color, marker, label) in enumerate(policies):
+            x = np.arange(len(scenarios)) + (k - (len(policies) - 1) / 2) * 0.15
+            ci = [interval(100 * m[(m["scenario"] == sc) & (m["policy"] == policy)][
+                "aff_on_time"]) for sc in scenarios]
+            axis.vlines(x, np.clip([c[1] for c in ci], 0, 100),
+                        np.clip([c[2] for c in ci], 0, 100), color=color, lw=1.5)
+            axis.scatter(x, [c[0] for c in ci], color=color, marker=marker, s=34, zorder=3,
+                         edgecolor="white", lw=0.6, label=label)
+        affected = m.groupby("scenario")["affected"].first()
+        axis.set_xticks(range(len(scenarios)),
+                        [f"{NAMES[sc]}\n{affected[sc]} order{'s' if affected[sc] > 1 else ''}"
+                         for sc in scenarios])
+        axis.set_title(NAMES[volume].capitalize(), loc="left")
+        axis.set_ylabel("Affected orders on time (%)")
+        axis.set_ylim(-5, 105)
+        axis.grid(axis="y", color=GRID, lw=0.6)
+    axes[0].legend(loc="upper center", ncol=5, bbox_to_anchor=(0.5, 1.3), frameon=False,
+                   handletextpad=0.3, columnspacing=1.2)
+    figure.tight_layout()
     _save(plt, figure, "final_part2")
 
     q = p[(p["scenario"] == "S2") & (p["volume"] == "realistic") & p["policy"].isin(["EDD", "SUB"])]
