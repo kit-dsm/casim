@@ -84,8 +84,17 @@ class ResourceManager:
         self.bump_version(picker_id)
         return duration
 
+    def presence(self, picker_id: int) -> tuple[bool, float | None, tuple[float | None, ...]]:
+        """Facts only: whether the resource is present, its known return while absent,
+        and the absences it requested, in order (a duration, or None until the next shift)."""
+        present = self._present[picker_id]
+        return_at = None if present else self._return_at.get(picker_id)
+        return present, return_at, tuple(self._departures.get(picker_id, ()))
+
     def free_at(self, picker_id: int, now: float, tour_manager) -> float | None:
-        """When the resource can begin its next tour; None if absent without known return."""
+        """When the resource can begin its next tour; None if absent without known return.
+        The simulator projects its queue with it (``State.project_queue``); what a
+        decision sees is computed from ``presence`` and the tour's progress (C21)."""
         current = tour_manager.current_tour(picker_id)
         free = now if current is None else max(
             now, tour_manager.get_tour(current).planned_end)

@@ -149,8 +149,11 @@ def test_availability_counts_only_tours_the_decision_keeps(tmp_path, freeze_from
                          resources=frozenset({ResourceStates.IDLE, ResourceStates.RESERVED})),
         RevisionScope(freeze_from, Accepts.NONE))
     plan = adapter.transform_state(state, "replan", "ORSP").dynamic_warehouse_info.plan
-    expected = (state.tour_manager.get_tour(tours[free_after]).planned_end
-                if free_after else state.current_time)
+    # Kept tours hold the picker for their planned durations in queue order from
+    # now (C21), whatever stored start the plan gave them.
+    durations = sum(state.tour_manager.get_tour(tours[name]).planned_end
+                    - state.tour_manager.get_tour(tours[name]).planned_start for name in "ABC")
+    expected = state.current_time + (durations if free_after else 0.0)
     assert plan.available_from[0] == expected
     assert expected > state.current_time or free_after is None
 

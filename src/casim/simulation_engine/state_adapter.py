@@ -9,9 +9,9 @@ from ware_ops_algos.domain_models import (
     Order, OrderPosition, OrdersDomain, OrderType, ResourceType, Resources,
 )
 from ware_ops_algos.planning import (
-    Accepts, PHYSICAL, PlanView, RevisionScope, StateInformation, TourProgress, TourStates,
-    TourView,
-    check_scope,
+    Accepts, PHYSICAL, PlanView, ResourceFacts, RevisionScope, StateInformation,
+    TourProgress, TourStates, TourView,
+    check_scope, next_tour_start,
 )
 from ware_ops_algos.planning.lifecycle import TimeAttribute
 
@@ -71,22 +71,35 @@ class StateAdapter:
 
         tour_views = tuple(self._tour_view(state, tour) for tour in tours)
         residual = self._residual_orders(state, tours, tour_views)
-        # A resource is free when it can begin its next tour (after its current
-        # tour and the breaks it asked for, or at the end of its break; now if the
-        # state knows no such time), then after its committed tours that the
-        # decision must keep; a tour it may rebuild is planned again and holds no
-        # time (C14, C19).
+        # A resource is free when it can begin its next tour: after what is left
+        # of its current tour at expected times and the breaks it asked for, or
+        # at the end of its break; now if the state knows no such time; then
+        # after the other committed tours the decision must keep, in queue order
+        # with their planned durations (not their stored planned times, which
+        # the engine projected from the current tour's planned end). A tour it
+        # may rebuild is planned again and holds no time (C14, C19, C21:
+        # ware_ops_algos.planning.availability).
+        views_by_id = {view.tour_id: view for view in tour_views}
         available_from = {}
         for resource in selected:
-            free = manager.free_at(resource.id, now, state.tour_manager)
-            available_from[resource.id] = max([
-                now if free is None else free,
-                *(tour.planned_end or now
-                  for tour, view in zip(tours, tour_views)
-                  if tour.assigned_resource == resource.id
-                  and tour.status in (TourStates.SCHEDULED, TourStates.PENDING,
-                                      TourStates.STARTED)
-                  and view.accepts is not Accepts.REBUILD)])
+            current = state.tour_manager.current_tour(resource.id)
+            current_view = None
+            if current is not None:
+                current_view = views_by_id.get(current) or self._tour_view(
+                    state, state.tour_manager.get_tour(current))
+            present, return_at, breaks = manager.presence(resource.id)
+            facts = ResourceFacts(resource_id=resource.id, current_tour=current_view,
+                                  present=present, return_at=return_at,
+                                  requested_breaks=breaks)
+            queue = {tour_id: index for index, tour_id
+                     in enumerate(state.tour_manager.queue(resource.id))}
+            kept = sorted((view for view in tour_views
+                           if view.picker_id == resource.id
+                           and view.status in (TourStates.SCHEDULED, TourStates.PENDING,
+                                               TourStates.STARTED)
+                           and view.accepts is not Accepts.REBUILD),
+                          key=lambda view: queue.get(view.tour_id, -1))
+            available_from[resource.id] = next_tour_start(now, facts, resource, kept)
         plan = PlanView(
             time=now, order_buffer=tuple(buffered),
             pick_list_buffer=tuple(pick_lists), tours=tour_views,
@@ -202,6 +215,20 @@ class StateAdapter:
                         else tour.annotated_route[0].position)
             origin = RoutingOrigin(position=position)
         pinned_end = tour.cursor + offset + int(edge_in_progress)
+        started = status in (TourStates.STARTED, TourStates.DONE)
+        remaining_distance = None
+        if started:
+            # The walk still ahead, edge by edge as execution walks it
+            # (TravelEvent): a route that begins inside an edge first walks the
+            # rest of that edge.
+            route_nodes, start = tour.annotated_route, tour.routing_origin
+            remaining_distance = origin.distance_to_destination if traveling else 0.0
+            for node in range(pinned_end, len(route_nodes) - 1):
+                if node == 0 and start is not None and start.edge_destination:
+                    remaining_distance += start.distance_to_destination
+                else:
+                    remaining_distance += state.layout_manager.get_distance(
+                        route_nodes[node], route_nodes[node + 1])
         progress = TourProgress(
             active_order_ids=frozenset(pick.order_number
                                        for pick in tour.remaining_picks),
@@ -215,7 +242,9 @@ class StateAdapter:
             holding=(status is TourStates.STARTED and tour.at_end()
                      and tour.annotated_route[-1].position !=
                      state.layout_manager.get_layout().layout_network.end_node),
-        ) if status in (TourStates.STARTED, TourStates.DONE) else None
+            remaining_picks=tuple(tour.remaining_picks),
+            remaining_distance=remaining_distance,
+        ) if started else None
         return TourView(
             tour_id=tour.tour_id, picker_id=picker_id, status=status,
             accepts=self.scope.accepts(status),

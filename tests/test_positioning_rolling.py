@@ -1,6 +1,7 @@
 """Focused execution contracts for positioning and rolling release."""
 
 
+import pytest
 from ware_ops_algos.algorithms import (
     AdmissionInput, BatchObject, Job, PickPosition, RoutingOrigin,
     ScheduledJob, WarehouseOrder,
@@ -174,7 +175,9 @@ def test_fixed_tour_availability_changes_with_actual_completion(tmp_path):
     sim.state.current_time = 100
     at_100 = adapter.transform_state(sim.state, "rolling", "OBRSP")
     plan = at_100.dynamic_warehouse_info.plan
-    assert plan.available_from[0] == 500
+    # The committed tour (planned 0 to 500) has not begun at 100: it holds the
+    # picker for its planned duration from now (C21), not until its stored end.
+    assert plan.available_from[0] == 600
     assert plan.tours[0].accepts is Accepts.NONE
     assert validate_commands((CancelTour(tour_id),), plan)[0].code is ViolationCode.ACCEPTS
     assert tour.status == TourStates.SCHEDULED
@@ -183,7 +186,9 @@ def test_fixed_tour_availability_changes_with_actual_completion(tmp_path):
     sim.state.tour_manager.advance(tour_id, TourStates.DONE)
     sim.state.current_time = 300
     assert adapter.transform_state(sim.state, "rolling", "OBRSP").dynamic_warehouse_info.plan.available_from[0] == 300
-    # A running tour keeps its picker unavailable until its planned end.
+    # A running tour keeps its picker for what is left of it at expected times
+    # (C21): planned to end at 500 but still at its start at 700, it holds the
+    # picker for the whole patrol walk, not until a planned end already passed.
     sim.state.tour_manager.create_tour(route, 500)
     running_id = sim.state.tour_manager.get_all_tours()[-1].tour_id
     sim.state.tour_manager.assign_tour(running_id, 0)
@@ -192,7 +197,9 @@ def test_fixed_tour_availability_changes_with_actual_completion(tmp_path):
     sim.state.tour_manager.advance(running_id, TourStates.PENDING)
     sim.state.tour_manager.advance(running_id, TourStates.STARTED)
     sim.state.current_time = 700
-    assert adapter.transform_state(sim.state, "rolling", "OBRSP").dynamic_warehouse_info.plan.available_from[0] == 700
+    speed = sim.state.resource_manager.get_resource(0).speed
+    assert adapter.transform_state(sim.state, "rolling", "OBRSP").dynamic_warehouse_info.plan.available_from[0] == (
+        pytest.approx(700 + route.distance / speed))
 
 
 def test_admission_reaches_a_started_tours_picker_through_its_view(tmp_path):

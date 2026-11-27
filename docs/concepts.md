@@ -78,8 +78,10 @@ convention the name is the problem class when a scenario has one decision of tha
 - `tours`: the set of tour statuses exposed.
 - `resources`: the set of resource states exposed (`idle`, `reserved`, `busy`, `on_break`,
   `off_shift`). Only these resources appear in the snapshot, each with the time it can begin
-  its next tour (`available_from`): after its current tour and the breaks it asked for, or at
-  the end of its break, and after the committed tours the decision must keep; now when the
+  its next tour (`available_from`): after what is left of its current tour at expected times
+  (the rest of a setup, the remaining walk and the remaining picks under its planning model)
+  and the breaks it asked for, or at the end of its break, and after the other committed
+  tours the decision must keep, in queue order with their planned durations; now when the
   state knows no such time (off shift, or a shift end requested). A decision that revises a started tour reaches
   that tour's picker, with its cart and speed, through the tour view (`TourView.picker`).
 - `window`: an optional limit to a horizon ahead of now. With `by: due_date` it keeps orders and
