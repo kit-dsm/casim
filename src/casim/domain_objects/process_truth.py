@@ -31,7 +31,11 @@ class ProcessTruth:
     ``line_s``: per (order, article, amount) the seconds of each such line of
     the order, in position order; lines with the same key take them in turn.
     ``setup_s``: per picker the seconds of its first, second, ... setup.
-    A line or setup not given here takes the resource's time model.
+    ``order_setup_s`` (optional): per order the seconds of the setup of the tour
+    that holds it (a tour of several orders takes that of its smallest order
+    number); it replaces every setup after a picker's first, so a tour has the
+    same setup whichever picker starts it and whenever. A line or setup not
+    given here takes the resource's time model.
 
     ``first_setup_per_shift``: a picker's first setup after a shift end
     (``end_shift``) takes ``first_setup_s`` instead of its next setup, which stays
@@ -44,6 +48,7 @@ class ProcessTruth:
     setup_s: Mapping[int, tuple[float, ...]] = field(default_factory=dict)
     first_setup_s: float | None = None
     first_setup_per_shift: bool = False
+    order_setup_s: Mapping[int, float] = field(default_factory=dict)
     _lines_taken: dict[LineKey, int] = field(default_factory=dict, init=False, repr=False)
     _setups_taken: dict[int, int] = field(default_factory=dict, init=False, repr=False)
     _new_shift: set[int] = field(default_factory=set, init=False, repr=False)
@@ -64,14 +69,18 @@ class ProcessTruth:
         if self.first_setup_per_shift and self.first_setup_s is not None:
             self._new_shift.add(picker_id)
 
-    def setup(self, picker_id: int) -> float | None:
-        """Seconds of the picker's next setup, or None."""
+    def setup(self, picker_id: int, order_ids: Iterable[int] = ()) -> float | None:
+        """Seconds of the picker's next setup, for a tour of ``order_ids``, or None."""
         if picker_id in self._new_shift:
             self._new_shift.discard(picker_id)
             if self._setups_taken.get(picker_id, 0) > 0:
                 return float(self.first_setup_s)
-        times = self.setup_s.get(picker_id)
         taken = self._setups_taken.get(picker_id, 0)
+        order_ids = [int(o) for o in order_ids]
+        if self.order_setup_s and taken > 0 and order_ids and min(order_ids) in self.order_setup_s:
+            self._setups_taken[picker_id] = taken + 1
+            return float(self.order_setup_s[min(order_ids)])
+        times = self.setup_s.get(picker_id)
         if not times or taken >= len(times):
             return None
         self._setups_taken[picker_id] = taken + 1
@@ -109,7 +118,8 @@ class EmpiricalProcessingTimes:
 
 
 def drawn(model: EmpiricalProcessingTimes, seed: int, key: int, orders: Iterable,
-          pickers: Iterable[int], first_setup_s: float) -> ProcessTruth:
+          pickers: Iterable[int], first_setup_s: float,
+          setup_by: str = "picker") -> ProcessTruth:
     """The realization of ``model``: the time of every order line and of every
     setup of a picker.
 
@@ -119,8 +129,15 @@ def drawn(model: EmpiricalProcessingTimes, seed: int, key: int, orders: Iterable
     ``first_setup_s``. The lines of an order are slow or fast together: each is
     multiplied by the order's factor, lognormal with mean 1 and standard
     deviation ``order_sd``, from a stream of its own, so the line draws do not
-    change with it. Every policy of a replication therefore meets the same times.
+    change with it. Every policy of a replication therefore meets the same line
+    times. With ``setup_by="order"`` every setup after a picker's first is drawn
+    per order instead, from a stream seeded by (seed, key, order)
+    (``ProcessTruth.order_setup_s``), so every policy also meets the same setup
+    for the same tour; with ``"picker"`` (the default) a tour's setup depends on
+    which picker starts it and how many setups that picker has had.
     """
+    if setup_by not in ("picker", "order"):
+        raise ValueError("setup_by: picker or order")
     orders = list(orders)
     bounds, pools = model.quantity_bounds, model.line_s
     sigma = float(np.sqrt(np.log1p(model.order_sd ** 2)))
@@ -141,4 +158,9 @@ def drawn(model: EmpiricalProcessingTimes, seed: int, key: int, orders: Iterable
         uniforms = np.random.default_rng([seed, key, 2, int(picker)]).random(len(orders))
         setup_s[picker] = (float(first_setup_s),
                            *(float(setups[int(u * len(setups))]) for u in uniforms))
-    return ProcessTruth(line_s=line_s, setup_s=setup_s, first_setup_s=float(first_setup_s))
+    order_setup_s = {} if setup_by == "picker" else {
+        int(order.order_id): float(setups[int(
+            np.random.default_rng([seed, key, 4, int(order.order_id)]).random() * len(setups))])
+        for order in orders}
+    return ProcessTruth(line_s=line_s, setup_s=setup_s, first_setup_s=float(first_setup_s),
+                        order_setup_s=order_setup_s)

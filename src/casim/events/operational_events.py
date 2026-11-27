@@ -174,7 +174,8 @@ class Dispatch(Event):
         duration = tour.planned_end - tour.planned_start
         tour.planned_start, tour.planned_end = self.time, self.time + duration
         picker = resources.get_resource(picker_id)
-        setup = state.truth.setup(picker_id) if state.truth is not None else None
+        setup = (state.truth.setup(picker_id, tour.order_numbers)
+                 if state.truth is not None else None)
         if setup is None:
             setup = picker.tour_setup_time or 0
         return [TourStart(self.time + setup, tour.tour_id)]

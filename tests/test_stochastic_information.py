@@ -6,6 +6,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from ware_ops_algos.domain_models import pick_time
 
@@ -55,6 +56,27 @@ def test_the_realization_reproduces_the_ijpe_draws():
     assert len({round(truth.line_s[k][i] / flat.line_s[k][i], 12)
                 for k in truth.line_s if k[0] == 10
                 for i in range(len(truth.line_s[k]))}) == 1
+
+
+def test_setups_drawn_per_order_follow_the_tour_not_the_picker():
+    model = EmpiricalProcessingTimes.from_fit(FIT)
+    legacy = drawn(model, 3, 20260413, ORDERS, [0, 1], 215.0)
+    by_order = drawn(model, 3, 20260413, ORDERS, [0, 1], 215.0, setup_by="order")
+    # The line times and the picker sequences are those of the default draw.
+    assert (by_order.line_s, by_order.setup_s) == (legacy.line_s, legacy.setup_s)
+    assert legacy.order_setup_s == {} and set(by_order.order_setup_s) == {10, 11, 12}
+    # A picker's first setup is the first setup; after it a tour takes its order's setup,
+    # whichever picker starts it and after however many setups.
+    assert by_order.setup(0, [12]) == by_order.setup(1, [11]) == 215.0
+    assert by_order.setup(0, [10]) == by_order.order_setup_s[10]
+    assert by_order.setup(1, [12, 10]) == by_order.order_setup_s[10]
+    assert by_order.setup(0, [11]) == by_order.order_setup_s[11]
+    # A new shift still begins with the first setup.
+    by_order.first_setup_per_shift = True
+    by_order.end_shift(0)
+    assert by_order.setup(0, [12]) == 215.0 and by_order.setup(0, [12]) == by_order.order_setup_s[12]
+    with pytest.raises(ValueError, match="setup_by"):
+        drawn(model, 3, 20260413, ORDERS, [0], 215.0, setup_by="tour")
 
 
 def test_planning_uses_the_models_expected_values():

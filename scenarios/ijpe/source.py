@@ -43,6 +43,9 @@ case says happens to them and no decision controls, each from one parameter of
   quantity class, ``ClassPickTime``). ``fit`` is a file, or a folder of fits
   per day (``non_picking``: each day's fit on the other five days), which needs
   one day. ``line_scale`` (default 1) multiplies the realized line times only.
+  ``setup_by: order`` draws every setup after a picker's first per order (the
+  order of the tour), so a tour has the same setup under every policy;
+  ``picker`` (the default) draws them in each picker's sequence.
 
 Orders are selected by ``{list: <name>}`` (``lists.csv``) or ``{ids: [...]}``,
 optionally only those released on a ``day``. Every order a disruption moves,
@@ -96,11 +99,11 @@ def store_slot(store, count: int, shares=None) -> int:
 
 
 def apply_fitted_times(domain: SimWarehouseDomain, fit: dict, seed: int, key: int, orders,
-                       pickers, first_setup_s: float) -> None:
+                       pickers, first_setup_s: float, setup_by: str = "picker") -> None:
     """Truth: the realized line and setup times drawn from the fit. Belief: the
     resources plan with the means (setup, and line time by quantity class)."""
     model = EmpiricalProcessingTimes.from_fit(fit)
-    domain.truth = drawn(model, seed, key, orders, pickers, first_setup_s)
+    domain.truth = drawn(model, seed, key, orders, pickers, first_setup_s, setup_by)
     planning = model.expected_pick_time()
     for picker in domain.resources.resources:
         picker.tour_setup_time = model.expected_setup_s
@@ -291,7 +294,7 @@ class ScenarioSource:
                            int(self.epoch.strftime("%Y%m%d")),
                            [a.order for a in arrivals.values()],
                            [p.id for p in self.domain.resources.resources],
-                           first_setup)
+                           first_setup, str(self.times.get("setup_by", "picker")))
         # Every shift begins with the first setup (a picker is one resource all week).
         self.domain.truth.first_setup_per_shift = True
         scale = float(self.times.get("line_scale", 1.0))

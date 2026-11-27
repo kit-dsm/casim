@@ -42,4 +42,5 @@ source:
     seed: 0
     first_setup_s: 215.0
     line_scale: 1.0                     # sensitivity: realized line times x scale, planning unchanged
+    setup_by: order                     # a tour's setup drawn per order: the same under every policy (C20)
   disruptions: {}                       # variants add them (source.py)
