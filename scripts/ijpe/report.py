@@ -542,10 +542,18 @@ def validation() -> None:
 POLICIES = {"edd": "EDD", "submitted": "SUB", "append_only": "APP", "no_reaction": "NOR",
             "rolling": "ROL", "rebalance": "REB"}
 NOON = 12 * 3600.0
-SETTINGS = {"main": "Main", "line_minus10": "Line time -10 %", "line_plus10": "Line time +10 %",
-            "speed_minus10": "Walk speed -10 %", "speed_plus10": "Walk speed +10 %",
-            "staff_minus2": "Two pickers fewer", "no_staging": "No staging",
-            "bucket": "Deadlines: hourly bucket (submitted)"}
+# The sensitivity settings in the order of every table and figure, grouped by what they
+# change: the work (capacity, from the most slack to the least: the busy share of the
+# undisturbed week rises down the list) or only when orders are due (deadlines, from the
+# loosest to the tightest).
+SETTINGS = {"main": "Main",
+            "line_minus10": "Line time -10 %", "speed_plus10": "Walk speed +10 %",
+            "speed_minus10": "Walk speed -10 %", "line_plus10": "Line time +10 %",
+            "staff_minus2": "Two pickers fewer",
+            "no_staging": "No staging", "bucket": "Due at end of recorded completion hour"}
+SETTING_GROUP = {"main": "", "line_minus10": "Capacity", "speed_plus10": "Capacity",
+                 "speed_minus10": "Capacity", "line_plus10": "Capacity",
+                 "staff_minus2": "Capacity", "no_staging": "Deadlines", "bucket": "Deadlines"}
 NAMES = {"S1": "S1", "S2": "S2", "S3": "S3", "S4": "S4", "S24": "S2+S4",
          "realistic": "realistic volume", "full": "full warehouse volume"}
 CELLS = [(s, v) for s in ("S1", "S2", "S3", "S4", "S24") for v in ("realistic", "full")]
@@ -717,7 +725,35 @@ def part2() -> None:
     sensitivity = sensitivity_table(p, a)
     _write(sensitivity, "part2_sensitivity", index=False)
     print(sensitivity.round(2).to_string(index=False))
+    busy = busy_shares(frame, rosters)
+    _write(busy, "part2_busy", index=False)
+    print(busy.round(3).to_string(index=False))
     part2_figures(main_p, p)
+
+
+def busy_shares(frame: pd.DataFrame, rosters: dict) -> pd.DataFrame:
+    """Busy share of the undisturbed week under EDD pull per sensitivity setting, counted as
+    Table 3 counts it (``utilisation``): the sum of tour durations (setup, travel, picks,
+    return) over the rostered picker-days times the shift net of the planned breaks, and,
+    for reference, times the whole shift. Mean and range over the seeds."""
+    shift_h = SHIFT_END_H - SHIFT_START_H
+    net_h = shift_h - BREAKS_H
+    rows = []
+    for setting, label in SETTINGS.items():
+        undisturbed = frame[(frame["scenario"] == "base") & (frame["policy"] == "EDD")
+                            & (frame["setting"] == setting)].sort_values("seed")
+        picker_days = int(sum(rosters[setting].pickers))
+        busy_h = np.array([
+            (lambda tours: (tours["end"] - tours["start"]).sum() / 3600)(
+                pd.read_csv(path / "facts" / "tours.csv").query("status == 'done'"))
+            for path in undisturbed["path"]])
+        rows.append({"group": SETTING_GROUP[setting] or "Reference", "setting": label,
+                     "picker_days": picker_days, "n_seeds": len(busy_h),
+                     "busy_net": busy_h.mean() / (picker_days * net_h),
+                     "busy_net_min": busy_h.min() / (picker_days * net_h),
+                     "busy_net_max": busy_h.max() / (picker_days * net_h),
+                     "busy_shift": busy_h.mean() / (picker_days * shift_h)})
+    return pd.DataFrame(rows)
 
 
 def combined() -> pd.DataFrame:
@@ -765,7 +801,8 @@ def sensitivity_table(p: pd.DataFrame, a: pd.DataFrame) -> pd.DataFrame:
             ab = {k: g.set_index("seed").sort_index()
                   for k, g in s2[s2["volume"] == volume].groupby("policy")}
             base = pick(a, "base")
-            row = {"volume": NAMES[volume], "setting": SETTINGS[setting], "n_seeds": len(by["EDD"])}
+            row = {"volume": NAMES[volume], "group": SETTING_GROUP[setting] or "Reference",
+                   "setting": SETTINGS[setting], "n_seeds": len(by["EDD"])}
             for k in ("EDD", "SUB"):
                 b = base[base["policy"] == k]
                 row |= {f"{k}_on_time": by[k]["aff_on_time"].mean(),
@@ -790,7 +827,7 @@ BLUE, ORANGE, PURPLE, GREY, GREEN = "#2a78d6", "#eb6834", "#7b5ea7", "#8a8984", 
 
 def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
     """Affected orders on time by scenario and policy, one panel per volume, and the
-    sensitivity of S2 under EDD pull and re-plan."""
+    sensitivity of S2 as the paired difference re-plan minus EDD pull, one panel per volume."""
     plt = _plt()
     plt.rcParams.update({"font.size": 9.5, "axes.titlesize": 10, "legend.fontsize": 8.5})
     scenarios = ["S1", "S2", "S3", "S4", "S24"]
@@ -821,23 +858,45 @@ def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
     figure.tight_layout()
     _save(plt, figure, "final_part2")
 
-    q = p[(p["scenario"] == "S2") & (p["volume"] == "realistic") & p["policy"].isin(["EDD", "SUB"])]
-    figure, axis = plt.subplots(figsize=(6.0, 3.0))
-    y = np.arange(len(SETTINGS))[::-1]
-    for k, (policy, color, marker, label) in enumerate(
-            (("EDD", BLUE, "o", "EDD pull"), ("SUB", ORANGE, "s", "Re-plan unstarted"))):
-        ci = [interval(100 * q[(q["setting"] == s) & (q["policy"] == policy)]["aff_on_time"])
-              for s in SETTINGS]
-        yy = y + (0.13 if k == 0 else -0.13)
-        axis.hlines(yy, np.clip([c[1] for c in ci], 0, 100), np.clip([c[2] for c in ci], 0, 100),
-                    color=color, lw=1.5)
-        axis.scatter([c[0] for c in ci], yy, color=color, marker=marker, s=30, zorder=3,
-                     edgecolor="white", lw=0.6, label=label)
-    axis.set_yticks(y, list(SETTINGS.values()))
-    axis.set_xlabel("S2 affected orders on time (%)")
-    axis.set_xlim(-3, 103)
-    axis.grid(axis="x", color=GRID, lw=0.6)
-    axis.legend(loc="upper center", ncol=2, bbox_to_anchor=(0.5, 1.13), frameon=False)
+    # Paired by seed: re-plan unstarted minus EDD pull, S2 affected orders on time.
+    q = p[(p["scenario"] == "S2") & p["policy"].isin(["EDD", "SUB"])]
+    diff = {}
+    for (volume, setting), g in q.groupby(["volume", "setting"]):
+        by = {k: h.set_index("seed").sort_index()["aff_on_time"] for k, h in g.groupby("policy")}
+        diff[volume, setting] = interval(100 * (by["SUB"] - by["EDD"]))
+    volumes = (("realistic", BLUE, "o"), ("full", ORANGE, "s"))
+    # Rows in the order of SETTINGS, with a heading above each group of SETTING_GROUP.
+    rows, headings, position, current = [], [], 0.0, ""
+    for setting in SETTINGS:
+        heading = SETTING_GROUP[setting]
+        if heading and heading != current:
+            position -= 0.4
+            headings.append((position, heading))
+            position -= 0.9
+        current = heading
+        rows.append((position, setting))
+        position -= 1.0
+    y = np.array([pos for pos, _ in rows])
+    figure, axes = plt.subplots(1, 2, figsize=(7.2, 3.8), sharey=True, sharex=True)
+    for axis, (volume, color, marker) in zip(axes, volumes):
+        ci = [diff[volume, s] for _, s in rows]
+        axis.axvline(0, color=MUTED, lw=0.8)
+        axis.hlines(y, [c[1] for c in ci], [c[2] for c in ci], color=color, lw=1.5)
+        axis.scatter([c[0] for c in ci], y, color=color, marker=marker, s=30, zorder=3,
+                     edgecolor="white", lw=0.6)
+        axis.set_title(NAMES[volume].capitalize(), loc="left")
+        axis.set_xlabel("Re-plan minus EDD pull (pp)")
+        axis.grid(axis="x", color=GRID, lw=0.6)
+        for pos, _ in headings:
+            axis.axhline(pos + 0.25, color=GRID, lw=0.6)
+    axes[0].set_yticks(y, [SETTINGS[s] for _, s in rows])
+    for pos, heading in headings:
+        axes[0].text(-0.02, pos, heading, transform=axes[0].get_yaxis_transform(),
+                     ha="right", va="center", fontweight="bold", fontsize=9)
+    axes[0].set_ylim(y.min() - 0.6, y.max() + 0.6)
+    figure.suptitle("S2 affected orders on time: paired difference, 95 % interval",
+                    x=0.02, ha="left", fontsize=9.5)
+    figure.tight_layout()
     _save(plt, figure, "final_sensitivity")
 
 
