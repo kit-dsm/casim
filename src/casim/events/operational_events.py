@@ -369,17 +369,6 @@ class TravelEvent(BaseTourEvent):
         return [NodeArrival(arrival_time, tour.tour_id, tour.route_version)]
 
 
-def _pick_at_route_cursor(tour: TourPlanningState, node: tuple[float, float]):
-    """Select the route's next recorded pick when locations are shared."""
-    sequence = tour.route.pick_sequence
-    if sequence is not None:
-        index = len(tour.completed_picks)
-        if index >= len(sequence) or sequence[index].pick_node != node:
-            raise ValueError(f"Tour {tour.tour_id}: recorded pick sequence disagrees with route at {node}")
-        return next((pick for pick in tour.remaining_picks if pick == sequence[index]), None)
-    return next((pick for pick in tour.remaining_picks if pick.pick_node == node), None)
-
-
 class NodeArrival(BaseTourEvent):
     """Handle arrival at a node: either pick, continue travel, or end at depot."""
     changes_resources = False
@@ -411,7 +400,7 @@ class NodeArrival(BaseTourEvent):
 
         # If next planned pick is exactly here → start pick
         if here.node_type == NodeType.PICK:
-            pick = _pick_at_route_cursor(tour, here.position)
+            pick = tour.pick_at(here.position)
             if pick is None:
                 raise ValueError(f"No remaining pick at {here.position} on tour {tour.tour_id}")
             duration = state.truth.pick(pick) if state.truth is not None else None
@@ -443,7 +432,7 @@ class PickComplete(BaseTourEvent):
         res = state.resource_manager.get_resource(tour.assigned_resource)
         here = res.current_location
         tour.picking_until = None
-        match = _pick_at_route_cursor(tour, here.position)
+        match = tour.pick_at(here.position)
         if match is None:
             raise ValueError(f"No remaining pick at {here.position} on tour {tour.tour_id}")
         tour.remaining_picks.remove(match)

@@ -33,9 +33,10 @@ class ProcessTruth:
     ``setup_s``: per picker the seconds of its first, second, ... setup.
     ``order_setup_s`` (optional): per order the seconds of the setup of the tour
     that holds it (a tour of several orders takes that of its smallest order
-    number); it replaces every setup after a picker's first, so a tour has the
-    same setup whichever picker starts it and whenever. A line or setup not
-    given here takes the resource's time model.
+    number); with ``setup_by="order"`` it replaces every setup after a picker's
+    first, so a tour has the same setup whichever picker starts it and whenever,
+    and a tour whose order has none is an error. A line or setup not given here
+    takes the resource's time model.
 
     ``first_setup_per_shift``: a picker's first setup after a shift end
     (``end_shift``) takes ``first_setup_s`` instead of its next setup, which stays
@@ -49,6 +50,7 @@ class ProcessTruth:
     first_setup_s: float | None = None
     first_setup_per_shift: bool = False
     order_setup_s: Mapping[int, float] = field(default_factory=dict)
+    setup_by: str = "picker"
     _lines_taken: dict[LineKey, int] = field(default_factory=dict, init=False, repr=False)
     _setups_taken: dict[int, int] = field(default_factory=dict, init=False, repr=False)
     _new_shift: set[int] = field(default_factory=set, init=False, repr=False)
@@ -77,7 +79,10 @@ class ProcessTruth:
                 return float(self.first_setup_s)
         taken = self._setups_taken.get(picker_id, 0)
         order_ids = [int(o) for o in order_ids]
-        if self.order_setup_s and taken > 0 and order_ids and min(order_ids) in self.order_setup_s:
+        if self.setup_by == "order" and taken > 0:
+            if not order_ids or min(order_ids) not in self.order_setup_s:
+                raise ValueError(f"Picker {picker_id}: no order setup for a tour of "
+                                 f"orders {order_ids}")
             self._setups_taken[picker_id] = taken + 1
             return float(self.order_setup_s[min(order_ids)])
         times = self.setup_s.get(picker_id)
@@ -163,4 +168,4 @@ def drawn(model: EmpiricalProcessingTimes, seed: int, key: int, orders: Iterable
             np.random.default_rng([seed, key, 4, int(order.order_id)]).random() * len(setups))])
         for order in orders}
     return ProcessTruth(line_s=line_s, setup_s=setup_s, first_setup_s=float(first_setup_s),
-                        order_setup_s=order_setup_s)
+                        order_setup_s=order_setup_s, setup_by=setup_by)

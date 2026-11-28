@@ -95,6 +95,18 @@ class TourPlanningState:
     def current_node(self) -> RouteNode:
         return self.annotated_route[self.cursor]
 
+    def pick_at(self, node: tuple[float, float]) -> PickPosition | None:
+        """The remaining pick the route takes next at ``node``: the next pick of its
+        recorded pick sequence where locations are shared, else the first at ``node``."""
+        sequence = self.route.pick_sequence
+        if sequence is not None:
+            index = len(self.completed_picks)
+            if index >= len(sequence) or sequence[index].pick_node != node:
+                raise ValueError(f"Tour {self.tour_id}: recorded pick sequence disagrees "
+                                 f"with route at {node}")
+            return next((pick for pick in self.remaining_picks if pick == sequence[index]), None)
+        return next((pick for pick in self.remaining_picks if pick.pick_node == node), None)
+
     def at_end(self) -> bool:
         """True if cursor is on the final node (typically the depot)."""
         return self.cursor >= len(self.annotated_route) - 1

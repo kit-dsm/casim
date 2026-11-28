@@ -75,6 +75,9 @@ def test_setups_drawn_per_order_follow_the_tour_not_the_picker():
     by_order.first_setup_per_shift = True
     by_order.end_shift(0)
     assert by_order.setup(0, [12]) == 215.0 and by_order.setup(0, [12]) == by_order.order_setup_s[12]
+    # A tour whose order has no order setup is an error, not the picker's next setup.
+    with pytest.raises(ValueError, match="no order setup"):
+        by_order.setup(1, [99])
     with pytest.raises(ValueError, match="setup_by"):
         drawn(model, 3, 20260413, ORDERS, [0], 215.0, setup_by="tour")
 

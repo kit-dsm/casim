@@ -216,8 +216,14 @@ class StateAdapter:
             origin = RoutingOrigin(position=position)
         pinned_end = tour.cursor + offset + int(edge_in_progress)
         started = status in (TourStates.STARTED, TourStates.DONE)
-        remaining_distance = None
+        remaining_distance, remaining_picks = None, ()
         if started:
+            # The pick in progress counts through picking_until, not as a remaining pick.
+            picks = list(tour.remaining_picks)
+            if tour.picking_until is not None:
+                in_progress = tour.pick_at(tour.current_node().position)
+                picks = [pick for pick in picks if pick is not in_progress]
+            remaining_picks = tuple(picks)
             # The walk still ahead, edge by edge as execution walks it
             # (TravelEvent): a route that begins inside an edge first walks the
             # rest of that edge.
@@ -242,7 +248,7 @@ class StateAdapter:
             holding=(status is TourStates.STARTED and tour.at_end()
                      and tour.annotated_route[-1].position !=
                      state.layout_manager.get_layout().layout_network.end_node),
-            remaining_picks=tuple(tour.remaining_picks),
+            remaining_picks=remaining_picks,
             remaining_distance=remaining_distance,
         ) if started else None
         return TourView(
