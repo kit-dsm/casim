@@ -537,7 +537,15 @@ def validation() -> None:
 #
 # Delta J = J(policy, scenario) - J(policy, undisturbed), paired by policy, setting and
 # seed. Inside the validity envelope (P1.7) are orders whose deadline lies at or before
-# 12:00 of its day; later deadlines and carry-over are exploratory.
+# 12:00 of its day; later deadlines are exploratory.
+#
+# Lateness is bounded by the shift (``orders_of``): the model has no late shift, so what
+# happens to an order after the shift end is not modelled. A deadline within the shift
+# (09:30, 11:30, 13:30) is met or missed; its lateness in minutes stops at the shift end of
+# the due day, a lower bound for an order still open then. A deadline after the shift end
+# (15:30, the 16:00 departure) lies in the late shift: such an order is neither on time nor
+# late, and if it is still open at the end of its due day it is handed over to the late
+# shift.
 
 POLICIES = {"edd": "EDD", "submitted": "SUB", "append_only": "APP", "no_reaction": "NOR",
             "rolling": "ROL", "rebalance": "REB"}
@@ -591,12 +599,62 @@ def decision_stats(out: Path, event: float | None) -> dict:
     return result
 
 
-def orders_of(out: Path) -> pd.DataFrame:
-    orders = pd.read_csv(out / "facts" / "orders.csv").set_index("order_id")
-    orders["done"] = orders["completion"].fillna(orders["completion"].max())
-    orders["tard_min"] = (orders["done"] - orders["due_date"]).clip(lower=0) / 60
-    orders["inside"] = (orders["due_date"] % DAY) <= NOON
+def shift_bounded(orders: pd.DataFrame) -> pd.DataFrame:
+    """The shift-bounded lateness measures of orders with ``due_date`` and ``completion``.
+
+    ``in_shift``: the deadline lies within the shift (up to its end). ``open``: not complete
+    on its due day (a tour running at the shift end is finished, as in the warehouse).
+    ``late``: a deadline within the shift that the order misses. ``tard_min``: minutes late,
+    stopped at the shift end of the due day, so a lower bound for an order still open then;
+    0 for a deadline after the shift end. ``open_late``: open with a deadline within the
+    shift (also late). ``handed_over``: open with a deadline after the shift end."""
+    done = orders["completion"].fillna(np.inf)
+    due = orders["due_date"]
+    day = np.floor(due / DAY) * DAY
+    end = day + SHIFT_END_H * 3600
+    orders = orders.assign(
+        in_shift=due <= end, open=done >= day + DAY, inside=(due - day) <= NOON)
+    orders["late"] = orders["in_shift"] & (done > due)
+    orders["tard_min"] = np.where(orders["in_shift"],
+                                  (np.minimum(done, end) - due).clip(lower=0) / 60, 0.0)
+    orders["open_late"] = orders["open"] & orders["in_shift"]
+    orders["handed_over"] = orders["open"] & ~orders["in_shift"]
     return orders
+
+
+def orders_of(out: Path) -> pd.DataFrame:
+    return shift_bounded(pd.read_csv(out / "facts" / "orders.csv").set_index("order_id"))
+
+
+def idle_while_waiting(out: Path) -> dict:
+    """Picker-minutes idle while work waits in another picker's queue.
+
+    Idle: present and not on a tour (the tracker's idle intervals: idle or reserved, so
+    breaks and time off shift do not count). Waiting: a committed tour from its first commit
+    to its start, in the queue of the picker that executes it (a tour moved between pickers
+    counts with its final picker). A pull policy commits a tour when it starts, so under
+    EDD pull no work waits in a queue."""
+    import json
+    idle = json.loads((out / "tracker.json").read_text())["idle_intervals"]
+    tours = pd.read_csv(out / "facts" / "tours.csv")
+    tours = tours[tours["start"] > tours["commit_time"]]
+    begin, stop, owner = (tours[c].to_numpy() for c in ("commit_time", "start", "picker_id"))
+    total = waiting = 0.0
+    for picker, a, b in idle:
+        total += b - a
+        mine = (owner != picker) & (begin < b) & (stop > a)
+        if not mine.any():
+            continue
+        spans = sorted(zip(np.maximum(begin[mine], a), np.minimum(stop[mine], b)))
+        lo, hi = spans[0]
+        for s, e in spans[1:]:
+            if s > hi:
+                waiting += hi - lo
+                lo, hi = s, e
+            else:
+                hi = max(hi, e)
+        waiting += hi - lo
+    return {"idle_min": total / 60, "idle_while_waiting_min": waiting / 60}
 
 
 def paired(row, base: Path, event: float, pickers: int) -> dict:
@@ -616,19 +674,25 @@ def paired(row, base: Path, event: float, pickers: int) -> dict:
     moved = (start.loc[common] - start_b.loc[common]).abs() > 60
     window = (event, event + 2 * 3600)
     busy = (tours["end"].clip(*window) - tours["start"].clip(*window)).clip(lower=0).sum()
-    late, late_b = unaff["tard_min"] > 0, ub["tard_min"] > 0
+    late, late_b = unaff["late"], ub["late"]
     inside = unaff["inside"]
+    # Every event gives its orders a deadline within the shift.
+    assert affected["in_shift"].all()
     return {
         "affected": len(affected),
-        "aff_on_time": float((affected["done"] <= affected["due_date"]).mean()),
-        "aff_late": int((affected["done"] > affected["due_date"]).sum()),
+        "aff_on_time": float((~affected["late"]).mean()),
+        "aff_late": int(affected["late"].sum()),
+        "aff_open": int(affected["open"].sum()),
         "aff_tard_min": float(affected["tard_min"].sum()),
         "aff_max_late_min": float(affected["tard_min"].max()),
         "d_unaff_late_in": int(late[inside].sum() - late_b[inside].sum()),
         "d_unaff_tard_in": float(unaff["tard_min"][inside].sum() - ub["tard_min"][inside].sum()),
+        # Deadlines within the shift after 12:00 (13:30)
         "d_unaff_late_out": int(late[~inside].sum() - late_b[~inside].sum()),
         "d_unaff_tard_out": float(unaff["tard_min"][~inside].sum()
                                   - ub["tard_min"][~inside].sum()),
+        "d_unaff_open_late": int(unaff["open_late"].sum() - ub["open_late"].sum()),
+        "d_unaff_handed_over": int(unaff["handed_over"].sum() - ub["handed_over"].sum()),
         "dJ_in": float(in_s["tard_min"].sum() - tard_b.sum()),
         "tours_moved_after_event": int((moved & after).sum()),
         "idle_share_2h": 1 - busy / (pickers * 2 * 3600),
@@ -670,16 +734,21 @@ def part2() -> None:
     absolute = []
     for row in frame.itertuples():
         o = orders_of(row.path)
-        inside = o["tard_min"][o["inside"]]
-        absolute.append({**{k: getattr(row, k) for k in key}, "J_in": float(inside.sum()),
-                         "late_in": int((inside > 0).sum()), "J_all": float(o["tard_min"].sum()),
-                         "late_all": int((o["tard_min"] > 0).sum()),
-                         "open_or_carried": int((np.floor(o["done"] / DAY)
-                                                 > np.floor(o["due_date"] / DAY)).sum()),
+        inside = o[o["inside"]]
+        absolute.append({**{k: getattr(row, k) for k in key},
+                         "J_in": float(inside["tard_min"].sum()),
+                         "late_in": int(inside["late"].sum()),
+                         "J_shift": float(o["tard_min"].sum()), "late_shift": int(o["late"].sum()),
+                         "open_late": int(o["open_late"].sum()),
+                         "handed_over": int(o["handed_over"].sum()),
+                         **idle_while_waiting(row.path),
                          **(decision_stats(row.path, None) if row.scenario == "base" else {})})
     a = pd.DataFrame(absolute)
     _write(a, "part2_absolute", index=False)
     combined().pipe(_write, "part2_combined", index=False)
+    idle = idle_table(a)
+    _write(idle, "part2_idle", index=False)
+    print(idle.round(1).to_string(index=False))
 
     main_p, main_a = p[p["setting"] == "main"], a[a["setting"] == "main"]
     cells, effects = [], []
@@ -754,6 +823,29 @@ def busy_shares(frame: pd.DataFrame, rosters: dict) -> pd.DataFrame:
                      "busy_net_max": busy_h.max() / (picker_days * net_h),
                      "busy_shift": busy_h.mean() / (picker_days * shift_h)})
     return pd.DataFrame(rows)
+
+
+def idle_table(a: pd.DataFrame) -> pd.DataFrame:
+    """Per policy and case of the main setting, mean and range over the seeds: picker-minutes
+    idle while work waits in another picker's queue, all idle minutes, orders late, and the
+    orders open at the end of their due day (deadline within the shift: also late; 15:30:
+    handed over to the late shift)."""
+    main = a[a["setting"] == "main"].copy()
+    main["case"] = np.where(main["scenario"] == "base", "undisturbed",
+                            main["scenario"].map(NAMES) + ", " + main["volume"])
+    order = ["undisturbed", *[f"{NAMES[s]}, {v}" for s, v in CELLS]]
+    rows = []
+    for (case, policy), g in main.groupby(["case", "policy"]):
+        w = g["idle_while_waiting_min"]
+        rows.append({"case": case, "policy": policy, "n_seeds": len(g),
+                     "idle_while_waiting_min": w.mean(), "idle_while_waiting_min_min": w.min(),
+                     "idle_while_waiting_min_max": w.max(), "idle_min": g["idle_min"].mean(),
+                     "late_shift": g["late_shift"].mean(), "open_late": g["open_late"].mean(),
+                     "handed_over": g["handed_over"].mean()})
+    table = pd.DataFrame(rows)
+    table["case"] = pd.Categorical(table["case"], order, ordered=True)
+    table["policy"] = pd.Categorical(table["policy"], list(POLICIES.values()), ordered=True)
+    return table.sort_values(["case", "policy"]).reset_index(drop=True)
 
 
 def combined() -> pd.DataFrame:
@@ -971,29 +1063,23 @@ def readiness(row, base: Path) -> dict:
     open_ = unaffected[thursday & (unaffected["tour_start"].isna()
                                    | (unaffected["tour_start"] >= row.request))]
     competing = open_.loc[open_["due_date"] > due, "due_date"]
-    ref = reference.loc[unaffected.index]
-    late = unaffected["completion"].fillna(np.inf) > unaffected["due_date"]
-    late_ref = ref["completion"].fillna(np.inf) > ref["due_date"]
-    # Tardiness within Thursday's shift: an order left at the shift end waits overnight,
-    # and which orders those are swings with the order of work, so the minutes stop at
-    # the shift end and the carried orders count in extra_late_thu.
-    end = THU + SHIFT_END_H * 3600
-    tardy_h = (unaffected["completion"].clip(upper=end).fillna(end)
-               - unaffected["due_date"]).clip(lower=0) / 3600
-    tardy_ref = (ref["completion"].clip(upper=end).fillna(end)
-                 - ref["due_date"]).clip(lower=0) / 3600
-    inside = unaffected["due_date"] <= ENVELOPE
+    # The other Thursday orders, shift-bounded as in Part II (``shift_bounded``): late only
+    # for a deadline within the shift, minutes stopped at the shift end; an order due after
+    # the shift end and open at the end of Thursday is handed over to the late shift.
+    s = shift_bounded(unaffected[thursday])
+    r = shift_bounded(reference.loc[s.index])
     return {"affected": len(affected), "ready_s": float(done.max()),
             "picked_before": int((done <= row.request).sum()),
             "done": done.to_numpy(),
             "limit_s": float(competing.min()) if len(competing) else np.inf,
             "competing_open": len(open_[open_["due_date"] <= ENVELOPE]),
-            "extra_late_thu": int((late & thursday).sum() - (late_ref & thursday).sum()),
-            "extra_late_thu_inside": int((late & thursday & inside).sum()
-                                         - (late_ref & thursday & inside).sum()),
-            "extra_tard_min_shift": float(60 * (tardy_h[thursday].sum()
-                                                - tardy_ref[thursday].sum())),
-            "base_late_thu": int((late_ref & thursday).sum())}
+            "extra_late_thu": int(s["late"].sum() - r["late"].sum()),
+            "extra_late_thu_inside": int(s["late"][s["inside"]].sum()
+                                         - r["late"][r["inside"]].sum()),
+            "extra_tard_min_shift": float(s["tard_min"].sum() - r["tard_min"].sum()),
+            "extra_handed_over_thu": int(s["handed_over"].sum() - r["handed_over"].sum()),
+            "base_late_thu": int(r["late"].sum()),
+            "base_handed_over_thu": int(r["handed_over"].sum())}
 
 
 def check_shared_history(frame: pd.DataFrame, paths: dict) -> None:
@@ -1099,7 +1185,10 @@ def departure() -> None:
             "extra_late_thu_max": g["extra_late_thu"].max(),
             "extra_late_thu_inside_mean": g["extra_late_thu_inside"].mean(),
             "share_seeds_extra_late": (g["extra_late_thu"] > 0).mean(),
-            "extra_tard_min_shift_mean": g["extra_tard_min_shift"].mean()})
+            "extra_tard_min_shift_mean": g["extra_tard_min_shift"].mean(),
+            "base_handed_over_thu_mean": g["base_handed_over_thu"].mean(),
+            "extra_handed_over_thu_mean": g["extra_handed_over_thu"].mean(),
+            "extra_handed_over_thu_max": g["extra_handed_over_thu"].max()})
         for departure in CANDIDATES:
             h, m = map(int, departure.split(":"))
             deadline = THU + h * 3600 + m * 60 - STAGING
