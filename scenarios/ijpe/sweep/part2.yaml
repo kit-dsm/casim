@@ -1,7 +1,8 @@
 # Part II (docs/ijpe/plan.md, P4.2 and P4.4; report: python -m scripts.ijpe.report
 # part2): the undisturbed week and every disruption at the realistic and the
-# full warehouse volume under six policies, ten process-time seeds. Each disrupted run
-# is paired with the undisturbed run of the same policy and seed.
+# full warehouse volume under six policies, 50 process-time seeds (those of sweep
+# departure). Each disrupted run is paired with the undisturbed run of the same policy
+# and seed.
 scenario:
   base: {}
   S1: {variants: scenario1}
@@ -15,4 +16,4 @@ scenario:
   S24: {variants: scenario2_and_4}
   S24_full: {variants: scenario2_and_4_full}
 decisions: [edd, submitted, append_only, no_reaction, rolling, rebalance]
-source.times.seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+source.times.seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]
