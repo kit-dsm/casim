@@ -10,6 +10,7 @@ from typing import Callable
 from tqdm import tqdm
 
 from ware_ops_algos.domain_models import Order
+from ware_ops_algos.planning.lifecycle import Accepts
 
 from casim.sources.base import DataLoader
 from casim.decision_engine.decision_engine import DecisionResult
@@ -191,7 +192,8 @@ class SimulationEngine:
     def step(self, result: DecisionResult, state_snapshot: SimWarehouseDomain):
         dynamic = state_snapshot.dynamic_warehouse_info
         decision = dynamic.context.decision
-        events = self.state.apply_all(decision, result.commands)
+        events = self.state.apply_all(decision, result.commands, frozenset(
+            view.tour_id for view in dynamic.plan.tours if view.accepts is Accepts.REBUILD))
         self._log_resource_states()
         self.state.decision_waiting[decision] = result.waiting
         self.state.decision_reconsider_at[decision] = result.reconsider_at

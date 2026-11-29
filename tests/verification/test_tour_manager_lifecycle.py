@@ -35,6 +35,23 @@ def _empty_route() -> Route:
     )
 
 
+def test_queue_keeps_the_tours_a_decision_must_keep_in_front():
+    """C24: committed tours the decision may not rebuild keep their order in front,
+    even with a later stored start; the tours it may rebuild and those it commits
+    follow by planned start; a decision that may rebuild all sorts the queue."""
+    manager = TourManager()
+    frozen, rebuildable, new = (manager.create_tour(_empty_route(), 0.0) for _ in range(3))
+    for tour_id, start in ((frozen, 100.0), (rebuildable, 80.0), (new, 50.0)):
+        manager.assign_tour(tour_id, 0)
+        manager.schedule_tour(tour_id, start, start + 10.0)
+        manager.advance(tour_id, TourStates.SCHEDULED)
+    assert manager.queue(0) == (frozen, rebuildable, new)
+    manager.arrange_queue(0, {rebuildable, new})
+    assert manager.queue(0) == (frozen, new, rebuildable)
+    manager.arrange_queue(0, None)
+    assert manager.queue(0) == (new, rebuildable, frozen)
+
+
 class TourLifecycleMachine(RuleBasedStateMachine):
     tours = Bundle("tours")
 

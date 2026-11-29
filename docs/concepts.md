@@ -196,7 +196,9 @@ that keeps the routes and commits one tour (`PickListProvider`, `PlannedRoutes` 
 
 ## Resources and dispatch
 
-A resource's queue is the ordered list of its committed tours. A planned tour may name a resource
+A resource's queue is the ordered list of its committed tours. After a decision, the committed
+tours it may not rebuild keep their order at the front, and the tours it may rebuild or has
+committed follow in the order of the starts it planned (C24). A planned tour may name a resource
 but reserves nothing and is never dispatched. A resource's state is derived and never stored: it
 is busy if it has a pending or started tour, otherwise on a break if it is absent and returns
 at a known time, otherwise off shift if it is absent, otherwise reserved if its queue is not

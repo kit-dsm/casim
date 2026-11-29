@@ -67,9 +67,9 @@ class State:
         # the warehouse, never of a decision snapshot.
         self.truth = truth
 
-    def apply_all(self, decision, commands):
+    def apply_all(self, decision, commands, rebuildable=None):
         """Apply one decision's prevalidated commands and advance its version."""
-        events = apply(self, tuple(commands))
+        events = apply(self, tuple(commands), rebuildable)
         self.decision_versions[decision] = self.decision_versions.get(decision, 0) + 1
         return events
 

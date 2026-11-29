@@ -110,12 +110,17 @@ def check(state: State, commands: tuple[Command, ...]) -> None:
             _fail(f"Unknown command {type(command).__name__}", ViolationCode.MEMBERSHIP)
 
 
-def apply(state: State, commands: tuple[Command, ...]):
-    """Apply a complete prechecked decision; return process events."""
+def apply(state: State, commands: tuple[Command, ...],
+          rebuildable: frozenset[int] | None = None):
+    """Apply a complete prechecked decision; return process events.
+
+    ``rebuildable`` are the tours the decision may rebuild (all when None): a
+    resource's committed tours outside it keep their place in its queue (C24)."""
     check(state, commands)
     events = []
     created_ids = []
     changed_queues: list[int] = []
+    committed: set[int] = set()
 
     def queue_changed(picker_id):
         state.resource_manager.bump_version(picker_id)
@@ -179,7 +184,11 @@ def apply(state: State, commands: tuple[Command, ...]):
             tour = state.tour_manager.get_tour(tour_id)
             state.tour_manager.advance(tour_id, TourStates.SCHEDULED)
             state.tracker.on_commit(tour_id, tour.planned_start, tour.planned_end)
+            committed.add(tour_id)
             queue_changed(tour.assigned_resource)
+    movable = None if rebuildable is None else rebuildable | committed
+    for picker_id in changed_queues:
+        state.tour_manager.arrange_queue(picker_id, movable)
     events.extend(Dispatch(state.current_time, picker_id,
                            state.resource_manager.version(picker_id), priority=0)
                   for picker_id in changed_queues)

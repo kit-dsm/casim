@@ -19,8 +19,9 @@ class TourManager:
         self._unassigned_tour_ids: set[int] = set()
         # picker_id -> its pending or started tour, or None
         self._active_picker_tour: dict[int, int | None] = {}
-        # picker_id -> its committed (scheduled) tours in planned start order:
-        # the resource's queue. A planned draft is never in a queue.
+        # picker_id -> its committed (scheduled) tours in the order it executes
+        # them: the resource's queue (arrange_queue). A planned draft is never
+        # in a queue.
         self._picker_tour_queues: dict[int, list[int]] = defaultdict(list)
 
         self._picker_history: dict[int, list[int]] = defaultdict(list)
@@ -44,7 +45,7 @@ class TourManager:
         if picker_id is None:
             return
         if to is TourStates.SCHEDULED:
-            self._enqueue(tour_id)
+            self._picker_tour_queues[picker_id].append(tour_id)
         elif to is TourStates.PENDING:
             self._picker_tour_queues[picker_id].remove(tour_id)
             self._active_picker_tour[picker_id] = tour_id
@@ -53,13 +54,19 @@ class TourManager:
         elif to is TourStates.DONE:
             self._active_picker_tour[picker_id] = None
 
-    def _enqueue(self, tour_id: int) -> None:
-        """Insert a committed tour into its resource's queue by planned start."""
-        queue = self._picker_tour_queues[self.get_tour(tour_id).assigned_resource]
-        queue.append(tour_id)
-        queue.sort(key=lambda tid: (self.get_tour(tid).planned_start
-                                    if self.get_tour(tid).planned_start is not None
-                                    else float("inf")))
+    def arrange_queue(self, picker_id: int, movable) -> None:
+        """Order a resource's queue after a decision (C24): the committed tours the
+        decision must keep stay in front in their order; the tours it may rebuild
+        and those it committed follow, by the start it planned. ``movable`` is
+        None when the decision may rebuild every committed tour."""
+        queue = self._picker_tour_queues[picker_id]
+        if movable is None:
+            movable = queue
+        queue[:] = [*(tid for tid in queue if tid not in movable),
+                    *sorted((tid for tid in queue if tid in movable),
+                            key=lambda tid: (self.get_tour(tid).planned_start
+                                             if self.get_tour(tid).planned_start is not None
+                                             else float("inf")))]
 
     def create_tour(self, route_plan: Route, processing_time: float) -> int:
         """
@@ -110,9 +117,6 @@ class TourManager:
         tour.planned_start = start_time
         tour.planned_end = end_time
         tour.earliest_start = earliest_start
-        if tour.status is TourStates.SCHEDULED:
-            self._picker_tour_queues[tour.assigned_resource].remove(tour_id)
-            self._enqueue(tour_id)
 
     def start_tour(self, tour_id: int, time: float):
         """
