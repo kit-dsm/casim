@@ -45,7 +45,11 @@ case says happens to them and no decision controls, each from one parameter of
   one day. ``line_scale`` (default 1) multiplies the realized line times only.
   ``setup_by: order`` draws every setup after a picker's first per order (the
   order of the tour), so a tour has the same setup under every policy;
-  ``picker`` (the default) draws them in each picker's sequence.
+  ``picker`` (the default) draws them in each picker's sequence. ``process:
+  expected`` (a reference; default ``drawn``) draws no times: execution uses the
+  pickers' planning model (the mean setup, also for the first setup of a shift,
+  and the mean line time of its quantity class), so every forecast is exact and
+  ``seed``, ``first_setup_s``, ``setup_by`` and ``line_scale`` have no effect.
 
 Orders are selected by ``{list: <name>}`` (``lists.csv``) or ``{ids: [...]}``,
 optionally only those released on a ``day``. Every order a disruption moves,
@@ -99,11 +103,16 @@ def store_slot(store, count: int, shares=None) -> int:
 
 
 def apply_fitted_times(domain: SimWarehouseDomain, fit: dict, seed: int, key: int, orders,
-                       pickers, first_setup_s: float, setup_by: str = "picker") -> None:
-    """Truth: the realized line and setup times drawn from the fit. Belief: the
+                       pickers, first_setup_s: float, setup_by: str = "picker",
+                       process: str = "drawn") -> None:
+    """Truth: the realized line and setup times drawn from the fit (``process:
+    drawn``), or none (``expected``: execution uses the belief). Belief: the
     resources plan with the means (setup, and line time by quantity class)."""
+    if process not in ("drawn", "expected"):
+        raise ValueError("times.process: drawn or expected")
     model = EmpiricalProcessingTimes.from_fit(fit)
-    domain.truth = drawn(model, seed, key, orders, pickers, first_setup_s, setup_by)
+    domain.truth = (drawn(model, seed, key, orders, pickers, first_setup_s, setup_by)
+                    if process == "drawn" else None)
     planning = model.expected_pick_time()
     for picker in domain.resources.resources:
         picker.tour_setup_time = model.expected_setup_s
@@ -290,14 +299,18 @@ class ScenarioSource:
                                  for a, b in breaks if a >= starts[picker]]
 
         # Times: drawn from the fit; the pickers plan with the means.
+        process = str(self.times.get("process", "drawn"))
+        scale = float(self.times.get("line_scale", 1.0))
+        if process == "expected" and scale != 1.0:
+            raise ValueError("times.line_scale scales drawn times; process: expected has none")
         apply_fitted_times(self.domain, fit, int(self.times["seed"]),
                            int(self.epoch.strftime("%Y%m%d")),
                            [a.order for a in arrivals.values()],
                            [p.id for p in self.domain.resources.resources],
-                           first_setup, str(self.times.get("setup_by", "picker")))
-        # Every shift begins with the first setup (a picker is one resource all week).
-        self.domain.truth.first_setup_per_shift = True
-        scale = float(self.times.get("line_scale", 1.0))
+                           first_setup, str(self.times.get("setup_by", "picker")), process)
+        if self.domain.truth is not None:
+            # Every shift begins with the first setup (a picker is one resource all week).
+            self.domain.truth.first_setup_per_shift = True
         if scale != 1.0:
             truth = self.domain.truth
             truth.line_s = {key: tuple(scale * s for s in seconds)

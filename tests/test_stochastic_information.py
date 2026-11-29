@@ -93,6 +93,19 @@ def test_planning_uses_the_models_expected_values():
     assert picker.time_per_pick is None
 
 
+def test_expected_process_draws_no_truth():
+    # process: expected, the exact-forecast reference: the same belief, no realization, so
+    # execution uses the planning model
+    picker = SimpleNamespace(time_per_pick=16.26, tour_setup_time=215.0, pick_time_model=None)
+    domain = SimpleNamespace(resources=SimpleNamespace(resources=[picker]), truth="old")
+    apply_fitted_times(domain, FIT, 3, 20260413, ORDERS, [0], 215.0, process="expected")
+    assert domain.truth is None
+    assert picker.tour_setup_time == float(np.mean(FIT["setup_s"]))
+    assert picker.pick_time_model == EmpiricalProcessingTimes.from_fit(FIT).expected_pick_time()
+    with pytest.raises(ValueError, match="times.process"):
+        apply_fitted_times(domain, FIT, 3, 20260413, ORDERS, [0], 215.0, process="mean")
+
+
 def test_decisions_never_see_the_realization(tmp_path):
     prepared = prepare(analytic_config(tmp_path))
     prepared.reset()
