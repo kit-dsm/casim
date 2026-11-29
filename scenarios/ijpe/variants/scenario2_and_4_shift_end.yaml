@@ -1,0 +1,13 @@
+# @package _global_
+# Scenarios 2 and 4 combined, the moved orders of Scenario 4 due at the end of
+# Wednesday's shift (14:30) as in scenario4_shift_end. Full warehouse volume:
+# scenario2_and_4_shift_end_full.
+defaults:
+  - scenario2_and_4
+  - _self_
+
+source:
+  disruptions:
+    scenario4:
+      departure: null
+      due: "2026-04-15 14:30"

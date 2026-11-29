@@ -1,0 +1,13 @@
+# @package _global_
+# Scenarios 2 and 4 combined at the full warehouse volume, the moved orders due
+# at 14:30.
+defaults:
+  - scenario2_and_4_shift_end
+  - _self_
+
+source:
+  disruptions:
+    scenario4:
+      orders: {list: S4_full}
+    scenario2:
+      orders: {list: S2_full}

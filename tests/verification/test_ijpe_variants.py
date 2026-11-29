@@ -103,6 +103,28 @@ def test_thursday_stores_of_the_ten_oclock_slot_move_to_wednesday(plain):
     _whole_stores_of_the_slot(moved, "S4")
 
 
+@pytest.mark.parametrize("variant, default", [
+    ("scenario4_shift_end", "scenario4"), ("scenario4_shift_end_full", "scenario4_full"),
+    ("scenario2_and_4_shift_end", "scenario2_and_4"),
+    ("scenario2_and_4_shift_end_full", "scenario2_and_4_full")])
+def test_moved_orders_due_at_the_shift_end_differ_only_in_their_deadline(variant, default):
+    source, events = _week(variant)
+    reference, reference_events = _week(default)
+    moved, _ = _week(default.replace("2_and_4", "4"))
+    assert set(source.affected_order_ids) == set(reference.affected_order_ids)
+    after, before = _arrivals(events), _arrivals(reference_events)
+    ids = set(moved.affected_order_ids)
+    assert {after[i].order.due_date for i in ids} == {WEDNESDAY + 14.5 * H}
+    assert {before[i].order.due_date for i in ids} == {WEDNESDAY + 9.5 * H}
+    assert all(after[i].time == before[i].time for i in after)
+    assert all(after[i].order.due_date == before[i].order.due_date
+               for i in after if i not in ids)
+    assert [(e.time, e.order_ids, e.due_date) for e in events
+            if isinstance(e, TruckDisruption)] == [
+        (e.time, e.order_ids, e.due_date) for e in reference_events
+        if isinstance(e, TruckDisruption)]
+
+
 @pytest.mark.parametrize("variant, list_", [
     ("scenario1_full", "S1_full"), ("scenario2_full", "S2_full"),
     ("scenario4_full", "S4_full")])

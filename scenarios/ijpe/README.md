@@ -64,6 +64,9 @@ staging.
 | `scenario3` | Wednesday 08:30: one new store order of 1.92 TE from the generator, leaving at 10:00 |
 | `scenario4` | Thursday's stores of the 10:00 slot, 64 TE (17 orders), picked on Wednesday from 06:30, leaving at 10:00; next-day picking ahead is not in the export |
 | `scenario2_and_4` | both (P4.4); the two selections share no order |
+| `scenario4_shift_end`, `scenario2_and_4_shift_end` | the same, but the moved orders are due at the end of Wednesday's shift (14:30) instead of 09:30: a reading, not a truck (`due` instead of `departure`) |
+
+Every variant except `scenario2_short` also exists at the full warehouse volume (`_full`).
 
 ## Decisions
 
@@ -90,6 +93,9 @@ python -m casim run scenarios/ijpe sweep=baseline --workers 8     # 120 week run
 python -m casim run scenarios/ijpe sweep=part2 --workers 8        # 660 runs
 python -m casim run scenarios/ijpe sweep=sensitivity --workers 8  # 440 runs
 python -m scripts.ijpe.report part2
+python -m scripts.ijpe.report tradeoff                            # unaffected orders made late
+python -m casim run scenarios/ijpe sweep=part2_shift_end --workers 8  # 1200 runs, S4 due 14:30
+python -m scripts.ijpe.report tradeoff:part2_shift_end tradeoff_deadline
 python -m casim run scenarios/ijpe sweep=departure --workers 8    # 500 runs
 python -m scripts.ijpe.report departure
 ```

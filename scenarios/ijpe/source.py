@@ -20,7 +20,9 @@ case says happens to them and no decision controls, each from one parameter of
     earlier keeps its deadline;
 
   ``departure`` (optional for a move or an injection) is a truck's departure;
-  the orders are due ``due_dates.staging_minutes`` before it;
+  the orders are due ``due_dates.staging_minutes`` before it. ``due`` gives
+  the deadline itself instead (a reading, not a truck), with ``departure``
+  unset (null);
 - ``due_dates``: an order without a due date gets its store's slot of the
   synthetic dispatch plan (docs/ijpe/departure_fallback.md, ``store_slot``)
   minus the staging time, on its day; ``profile`` names the share of stores per
@@ -142,8 +144,12 @@ class ScenarioSource:
         return (pd.Timestamp(when) - self.epoch).total_seconds()
 
     def due(self, rule) -> float | None:
-        """A rule's deadline: its truck's departure minus the staging time."""
-        if "departure" not in rule:
+        """A rule's deadline: ``due``, or its truck's departure minus the staging time."""
+        if rule.get("due") is not None:
+            if rule.get("departure") is not None:
+                raise ValueError("a disruption gives due or departure, not both")
+            return self.at(rule["due"])
+        if rule.get("departure") is None:
             return None
         return self.at(rule["departure"]) - float(self.due_dates["staging_minutes"]) * 60
 
@@ -174,7 +180,7 @@ class ScenarioSource:
         for order_id in chosen:
             order = arrivals[order_id].order
             order.order_date = time
-            if "departure" in rule:
+            if self.due(rule) is not None:
                 order.due_date = self.due(rule)
             arrivals[order_id] = OrderArrival(time, order)
         return set(chosen)
