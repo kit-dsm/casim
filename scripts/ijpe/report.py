@@ -573,6 +573,12 @@ def part2_runs() -> pd.DataFrame:
     frame = pd.concat([runs("part2").assign(setting="main"), runs("sensitivity")])
     # Only the settings the sweep still lists (folders of dropped settings stay on disk).
     frame = frame[frame["setting"].isin({"main", *sweep("sensitivity")["setting"]})]
+    return cases_of(frame)
+
+
+def cases_of(frame: pd.DataFrame) -> pd.DataFrame:
+    """Runs named by scenario (``S2_full``), decisions and seed as policy, scenario, volume."""
+    frame = frame.copy()
     frame["policy"] = frame["decisions"].map(POLICIES)
     full = frame["scenario"].str.endswith("_full")
     frame["volume"] = np.where(frame["scenario"] == "base", "",
@@ -992,6 +998,128 @@ def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
     _save(plt, figure, "final_sensitivity")
 
 
+# Trade-off between the affected and the unaffected orders (sweep part2, or any sweep with
+# the cases of part2 and an undisturbed run per policy and seed). Each disrupted run is
+# paired with the undisturbed run of its policy and seed; the unaffected orders keep their
+# deadlines, and before the first request both runs are identical. Shift-bounded as in Part II
+# (``shift_bounded``): an unaffected order is made late if it is late in the disrupted run
+# and on time in the undisturbed one, made on time if the reverse; a deadline after the
+# shift end is neither and is not counted. Split by deadline: up to 12:00 (09:30, 11:30)
+# and after 12:00 within the shift (13:30). For the unaffected orders on time in both runs
+# and not yet complete at the first request in the undisturbed run, the mean delay of their
+# completion against the undisturbed run, separately for those due on that request's day
+# and those due later (for S2+S4 the first request is that of S4, on Wednesday). Every
+# count is already paired, so its 95 % interval is the t-interval of the per-seed values
+# across seeds.
+
+# Colours in legend order pass the dataviz skill's palette check on adjacent pairs (light);
+# on all pairs EDD and APP are close, so every policy also has its own marker.
+TRADEOFF_POLICIES = (("EDD", BLUE, "o", "EDD pull"), ("ROL", "#1baf7a", "D", "Rolling, n = 1"),
+                     ("SUB", ORANGE, "s", "Re-plan unstarted"),
+                     ("APP", "#6250d6", "P", "Append only"),
+                     ("REB", "#eda100", "^", "Rebalance"), ("NOR", "#e87ba4", "v", "No reaction"))
+
+
+def unaffected_paired(out: Path, base: Path, event: float) -> dict:
+    """The affected orders on time and the unaffected orders made late, made on time and
+    delayed, of a disrupted run against the undisturbed run of its policy and seed."""
+    s, b = orders_of(out), orders_of(base)
+    u = s[~s["affected"]]
+    ub = b.loc[u.index]
+    assert (u["due_date"] == ub["due_date"]).all()
+    early = ub["completion"] < event
+    assert (u.loc[early, "completion"] == ub.loc[early, "completion"]).all()
+    made_late, made_on_time = u["late"] & ~ub["late"], ub["late"] & ~u["late"]
+    stay = u["in_shift"] & ~u["late"] & ~ub["late"] & (ub["completion"] >= event)
+    delay = (u["completion"] - ub["completion"]) / 60
+    today = np.floor(u["due_date"] / DAY) == np.floor(event / DAY)
+    row = {"affected": int(s["affected"].sum()),
+           "aff_on_time": float((~s.loc[s["affected"], "late"]).mean()),
+           "n_stay_today": int((stay & today).sum()), "n_stay_later": int((stay & ~today).sum()),
+           "delay_today_min": float(delay[stay & today].mean()),
+           "delay_later_min": float(delay[stay & ~today].mean())}
+    for part, mask in (("noon", u["inside"]), ("1330", ~u["inside"])):
+        row[f"made_late_{part}"] = int((made_late & mask).sum())
+        row[f"made_on_time_{part}"] = int((made_on_time & mask).sum())
+    for kind in ("made_late", "made_on_time"):
+        row[kind] = row[f"{kind}_noon"] + row[f"{kind}_1330"]
+    row["net_late"] = row["made_late"] - row["made_on_time"]
+    return row
+
+
+def tradeoff(name: str = "part2") -> None:
+    """Tables ``<name>_unaffected_runs`` (one row per disrupted run) and ``<name>_unaffected``
+    (per case and policy, mean and 95 % interval across seeds), and the figure of the
+    trade-off at full volume: unaffected orders made late against affected orders on time."""
+    frame = runs(name)
+    policy = frame["decisions"].map(POLICIES).fillna(frame["decisions"])
+    frame = cases_of(frame.assign(setting="main")).assign(policy=policy.to_numpy())
+    # The first disruption, where a run leaves its undisturbed run (for S2+S4, that of S4).
+    events = {case: min(at(rule.at) for rule in source_config(c).disruptions.values())
+              for case, c in sweep(name)["scenario"].items() if case != "base"}
+    base = frame[frame["scenario"] == "base"].set_index(["policy", "seed"])["path"]
+    disrupted = frame[frame["scenario"] != "base"].reset_index(drop=True)
+    key = ["policy", "scenario", "volume", "seed"]
+    r = pd.concat([disrupted[key], pd.DataFrame([
+        unaffected_paired(row.path, base[(row.policy, row.seed)],
+                          events[row.scenario + ("_full" if row.volume == "full" else "")])
+        for row in disrupted.itertuples()])], axis=1)
+    r["aff_on_time_pct"] = 100 * r["aff_on_time"]
+    _write(r, f"{name}_unaffected_runs", index=False)
+
+    measures = {"aff_on_time_pct": 0, "made_late_noon": 1, "made_late_1330": 1, "made_late": 1,
+                "made_on_time_noon": 1, "made_on_time_1330": 1, "made_on_time": 1,
+                "net_late": 1, "delay_today_min": 1, "delay_later_min": 1}
+    order = {p: k for k, (p, *_) in enumerate(TRADEOFF_POLICIES)}
+    rows = []
+    for (scenario, volume, pol), g in r.groupby(["scenario", "volume", "policy"]):
+        row = {"scenario": NAMES[scenario], "volume": NAMES[volume], "policy": pol,
+               "n_seeds": len(g), "affected": int(g["affected"].iloc[0]),
+               "n_stay_today": g["n_stay_today"].mean(), "n_stay_later": g["n_stay_later"].mean()}
+        for measure, digits in measures.items():
+            row[measure] = fmt(interval(g[measure]), digits)
+        rows.append((CELLS.index((scenario, volume)), order.get(pol, len(order)), row))
+    table = pd.DataFrame([row for *_, row in sorted(rows, key=lambda t: t[:2])])
+    _write(table, f"{name}_unaffected", index=False)
+    print(table.to_string(index=False))
+
+    plt = _plt()
+    plt.rcParams.update({"font.size": 9, "axes.titlesize": 9.5, "legend.fontsize": 8.5})
+    scenarios = ["S1", "S2", "S3", "S4", "S24"]
+    full = r[r["volume"] == "full"]
+    # Policies of another sweep (``rolling_F10``) under their decisions name, in ink.
+    styles = TRADEOFF_POLICIES + tuple(
+        (pol, INK, marker, pol) for pol, marker in
+        zip(sorted(set(full["policy"]) - set(order)), "XhP*p"))
+    figure, axes = plt.subplots(1, len(scenarios), figsize=(10.5, 3.0), sharey=True)
+    for axis, scenario in zip(axes, scenarios):
+        cell = full[full["scenario"] == scenario]
+        for pol, color, marker, label in styles:
+            g = cell[cell["policy"] == pol]
+            if g.empty:
+                continue
+            (x, x0, x1), (y, y0, y1) = interval(g["made_late"]), interval(g["aff_on_time_pct"])
+            axis.errorbar([x], [y], xerr=[[x - x0], [x1 - x]], yerr=[[y - y0], [y1 - y]],
+                          color=color, lw=1.2, capsize=0, zorder=2)
+            axis.scatter([x], [y], color=color, marker=marker, s=40, zorder=3,
+                         edgecolor="white", lw=0.6, label=label)
+        n = int(cell["affected"].iloc[0])
+        axis.set_title(f"{NAMES[scenario]}, {n} affected order{'s' if n > 1 else ''}", loc="left")
+        right = max(1.0, axis.get_xlim()[1])
+        axis.set_xlim(-0.05 * right, right)
+        axis.xaxis.get_major_locator().set_params(integer=True)
+        axis.set_ylim(-5, 105)
+        axis.grid(color=GRID, lw=0.6)
+    axes[0].set_ylabel("Affected orders on time (%)")
+    figure.supxlabel("Unaffected orders made late (per run, mean and 95 % interval across "
+                     "seeds; full warehouse volume)", fontsize=9)
+    handles, labels = axes[0].get_legend_handles_labels()
+    figure.legend(handles, labels, loc="upper center", ncol=len(labels), frameon=False,
+                  bbox_to_anchor=(0.5, 1.07), handletextpad=0.3, columnspacing=1.2)
+    figure.tight_layout()
+    _save(plt, figure, "final_tradeoff" if name == "part2" else f"final_tradeoff_{name}")
+
+
 # Part III: departure feasibility
 #
 # One run per seed and case: Scenario 2's stores ask for the 11:00 departure. Under EDD
@@ -1261,7 +1389,10 @@ def departure_figure(frame: pd.DataFrame) -> None:
 
 
 if __name__ == "__main__":
-    parts = {"validation": validation, "part2": part2, "departure": departure}
+    # ``tradeoff:<sweep>`` reads another sweep with the cases of part2 (default: part2).
+    parts = {"validation": validation, "part2": part2, "departure": departure,
+             "tradeoff": tradeoff}
     chosen = sys.argv[1:] or ["all"]
     for name in (parts if chosen == ["all"] else chosen):
-        parts[name]()
+        name, _, arg = name.partition(":")
+        parts[name](*([arg] if arg else []))
