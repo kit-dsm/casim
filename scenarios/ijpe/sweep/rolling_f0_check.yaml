@@ -1,0 +1,19 @@
+# Check of the rolling schedule with a frozen interval (decisions/rolling_F*.yaml):
+# with F = 0 it commits only a tour whose picker is free now, which is EDD pull,
+# so every run must equal the run of sweep part2 under edd with the same case
+# and seed. The cases of part2, seeds 0 to 9.
+scenario:
+  base: {}
+  S1: {variants: scenario1}
+  S1_full: {variants: scenario1_full}
+  S2: {variants: scenario2}
+  S2_full: {variants: scenario2_full}
+  S3: {variants: scenario3}
+  S3_full: {variants: scenario3_full}
+  S4: {variants: scenario4}
+  S4_full: {variants: scenario4_full}
+  S24: {variants: scenario2_and_4}
+  S24_full: {variants: scenario2_and_4_full}
+decisions: rolling_F10
+decisions.replan.commitment_policy.within_s: 0
+source.times.seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]

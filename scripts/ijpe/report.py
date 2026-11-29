@@ -587,6 +587,16 @@ def cases_of(frame: pd.DataFrame) -> pd.DataFrame:
     return frame[["policy", "scenario", "volume", "setting", "seed", "path"]].reset_index(drop=True)
 
 
+def absolute_measures(out: Path) -> dict:
+    """A run's shift-bounded measures over the whole week, and its idle time."""
+    o = orders_of(out)
+    inside = o[o["inside"]]
+    return {"J_in": float(inside["tard_min"].sum()), "late_in": int(inside["late"].sum()),
+            "J_shift": float(o["tard_min"].sum()), "late_shift": int(o["late"].sum()),
+            "open_late": int(o["open_late"].sum()), "handed_over": int(o["handed_over"].sum()),
+            **idle_while_waiting(out)}
+
+
 def decision_stats(out: Path, event: float | None) -> dict:
     """Decisions and solve time of a run; at the event, what the decisions changed."""
     import json
@@ -739,15 +749,7 @@ def part2() -> None:
     _write(p, "part2_paired", index=False)
     absolute = []
     for row in frame.itertuples():
-        o = orders_of(row.path)
-        inside = o[o["inside"]]
-        absolute.append({**{k: getattr(row, k) for k in key},
-                         "J_in": float(inside["tard_min"].sum()),
-                         "late_in": int(inside["late"].sum()),
-                         "J_shift": float(o["tard_min"].sum()), "late_shift": int(o["late"].sum()),
-                         "open_late": int(o["open_late"].sum()),
-                         "handed_over": int(o["handed_over"].sum()),
-                         **idle_while_waiting(row.path),
+        absolute.append({**{k: getattr(row, k) for k in key}, **absolute_measures(row.path),
                          **(decision_stats(row.path, None) if row.scenario == "base" else {})})
     a = pd.DataFrame(absolute)
     _write(a, "part2_absolute", index=False)
@@ -1018,7 +1020,10 @@ def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
 TRADEOFF_POLICIES = (("EDD", BLUE, "o", "EDD pull"), ("ROL", "#1baf7a", "D", "Rolling, n = 1"),
                      ("SUB", ORANGE, "s", "Re-plan unstarted"),
                      ("APP", "#6250d6", "P", "Append only"),
-                     ("REB", "#eda100", "^", "Rebalance"), ("NOR", "#e87ba4", "v", "No reaction"))
+                     ("REB", "#eda100", "^", "Rebalance"), ("NOR", "#e87ba4", "v", "No reaction"),
+                     ("F10", "#7fd3b4", "X", "Rolling, F = 10 min"),
+                     ("F30", "#2f9c74", "h", "Rolling, F = 30 min"),
+                     ("F60", "#145c43", "p", "Rolling, F = 60 min"))
 
 
 def unaffected_paired(out: Path, base: Path, event: float) -> dict:
@@ -1061,17 +1066,24 @@ def tradeoff(name: str = "part2") -> None:
     """Tables ``<name>_unaffected_runs`` (one row per disrupted run) and ``<name>_unaffected``
     (per case and policy, mean and 95 % interval across seeds), and the figure of the
     trade-off at full volume: unaffected orders made late against affected orders on time.
-    A sweep without undisturbed runs is paired with those of sweep part2."""
-    frame = runs(name)
-    policy = frame["decisions"].map(POLICIES).fillna(frame["decisions"])
-    frame = cases_of(frame.assign(setting="main")).assign(policy=policy.to_numpy())
+    ``name`` may join sweeps with "+" (``part2+rolling_F``). A run whose sweep has no
+    undisturbed run of its policy is paired with that of sweep part2 or rolling_F."""
+    names = name.split("+")
+    raw = pd.concat([runs(n) for n in names], ignore_index=True)
+
+    def named(raw):
+        policy = raw["decisions"].map({**POLICIES, **ROLLING}).fillna(raw["decisions"])
+        return cases_of(raw.assign(setting="main")).assign(policy=policy.to_numpy())
+
+    frame = named(raw)
     # The first disruption, where a run leaves its undisturbed run (for S2+S4, that of S4).
     events = {case: min(at(rule.at) for rule in source_config(c).disruptions.values())
-              for case, c in sweep(name)["scenario"].items() if case != "base"}
-    base = frame[frame["scenario"] == "base"]
-    if base.empty:
-        base = cases_of(runs("part2").assign(setting="main")).query("scenario == 'base'")
-    base = base.set_index(["policy", "seed"])["path"]
+              for n in names for case, c in sweep(n)["scenario"].items() if case != "base"}
+    others = [named(runs(n)) for n in ("part2", "rolling_F")
+              if n not in names and (OUTPUTS / n).exists()]
+    base = pd.concat([frame, *others]).query("scenario == 'base'")
+    base = base.drop_duplicates(["policy", "seed"]).set_index(["policy", "seed"])["path"]
+    name = name.replace("+", "_")
     disrupted = frame[frame["scenario"] != "base"].reset_index(drop=True)
     key = ["policy", "scenario", "volume", "seed"]
     r = pd.concat([disrupted[key], pd.DataFrame([
@@ -1157,17 +1169,21 @@ def tradeoff_figure(panels: list[list[tuple[pd.DataFrame, str | None]]], stem: s
 DEADLINE_READINGS = {"part2": "due 09:30", "part2_shift_end": "due 14:30 (shift end)"}
 
 
-def tradeoff_deadline() -> None:
+def tradeoff_deadline(readings: str = "part2,part2_shift_end") -> None:
     """Table ``tradeoff_deadline``: S4 and S2+S4 per volume and policy, every trade-off
     measure under both readings side by side, and the paired difference 14:30 minus 09:30
     of the affected orders on time and the unaffected orders made late. Figure
     ``final_tradeoff_deadline``: the trade-off at full volume, one row per case, one column
-    per reading. Reads the tables of ``tradeoff`` and ``tradeoff:part2_shift_end``."""
+    per reading. Reads the tables of ``tradeoff`` and ``tradeoff:part2_shift_end``; with
+    ``tradeoff_deadline:part2+rolling_F,part2_shift_end+rolling_F_shift_end`` those of the
+    joined sweeps, and writes ``tradeoff_deadline_<first>`` and its figure."""
     key = ["scenario", "volume", "policy", "seed"]
+    names = [n.replace("+", "_") for n in readings.split(",")]
     early, late = (pd.read_csv(REPORT / f"{name}_unaffected_runs.csv")
                    .query("scenario in ['S4', 'S24']").set_index(key).sort_index()
-                   for name in DEADLINE_READINGS)
+                   for name in names)
     assert early.index.equals(late.index)
+    suffix = "" if names == list(DEADLINE_READINGS) else f"_{names[0]}"
     order = [p for p, *_ in TRADEOFF_POLICIES]
     rows = []
     for (scenario, volume, pol), a in early.groupby(level=["scenario", "volume", "policy"]):
@@ -1183,12 +1199,12 @@ def tradeoff_deadline() -> None:
             row[f"{measure}_1430_minus_0930"] = fmt(interval(b[measure] - a[measure]), digits)
         rows.append((CELLS.index((scenario, volume)), order.index(pol), row))
     table = pd.DataFrame([row for *_, row in sorted(rows, key=lambda t: t[:2])])
-    _write(table, "tradeoff_deadline", index=False)
+    _write(table, f"tradeoff_deadline{suffix}", index=False)
     print(table.to_string(index=False))
     panels = [[(f.loc[(scenario, "full")].reset_index().assign(scenario=scenario), label)
                for f, label in zip((early, late), DEADLINE_READINGS.values())]
               for scenario in ("S4", "S24")]
-    tradeoff_figure(panels, "final_tradeoff_deadline", share_row_x=True)
+    tradeoff_figure(panels, f"final_tradeoff_deadline{suffix}", share_row_x=True)
 
 
 def rolling_f0_check() -> None:
@@ -1235,6 +1251,171 @@ def rolling_f0_check() -> None:
 # orders due no later than the deadline, the affected orders) against the pickers
 # present over the time to the deadline less the breaks; expected order durations are
 # the mean realized tour duration of the order over the undisturbed runs.
+
+# Exact-forecast reference (sweep exact): the cases and policies of Part II without drawn
+# process times (source.times.process: expected), so execution uses the pickers' planning
+# model and every forecast is exact. Without drawn times the seed has no effect: the report
+# checks that the sweep's two seeds give identical outputs and reads seed 0. The drawn world
+# is Part II, setting main, 50 seeds, from the tables of ``part2``. The instance changes for
+# EDD pull too (a shift's first setup becomes the mean setup), so its own change is reported.
+EXACT_MEASURES = {"aff_on_time": ("Affected orders on time (%)", 100, 0),
+                  "late_shift": ("Orders late within the shift", 1, 1),
+                  "open_late": ("Open at shift end, due within the shift", 1, 1),
+                  "handed_over": ("Open at shift end, handed to the late shift", 1, 1),
+                  "idle_while_waiting_min": ("Picker-minutes idle while work waits", 1, 0)}
+
+
+def exact_runs() -> pd.DataFrame:
+    """Seed 0 of sweep exact with its measures; checks that seed 1 is identical."""
+    frame = cases_of(runs("exact").assign(setting="main"))
+    by_seed = {seed: g.set_index(["policy", "scenario", "volume"])["path"]
+               for seed, g in frame.groupby("seed")}
+    if set(by_seed) != {0, 1} or set(by_seed[0].index) != set(by_seed[1].index):
+        raise ValueError("exact: seeds 0 and 1 of every case and policy")
+    for case, path in by_seed[0].items():
+        for name in ("facts/orders.csv", "facts/tours.csv"):
+            if (path / name).read_bytes() != (by_seed[1][case] / name).read_bytes():
+                raise ValueError(f"exact: seeds 0 and 1 differ in {case}, {name}")
+    runs0 = frame[frame["seed"] == 0].reset_index(drop=True)
+    base = runs0[runs0["scenario"] == "base"].set_index("policy")["path"]
+    events = {name: request(case) for name, case in sweep("exact")["scenario"].items()
+              if name != "base"}
+    rows = []
+    for row in runs0.itertuples():
+        measures = {"policy": row.policy, "scenario": row.scenario, "volume": row.volume,
+                    **absolute_measures(row.path)}
+        if row.scenario != "base":
+            event = events[row.scenario + ("_full" if row.volume == "full" else "")]
+            measures |= paired(row, base[row.policy], event, present(SOURCE.roster, event))
+        rows.append(measures)
+    return pd.DataFrame(rows)
+
+
+def exact() -> None:
+    pd.set_option("display.width", 250)
+    ex = exact_runs()
+    _write(ex, "exact_runs", index=False)
+    key = ["policy", "scenario", "volume", "seed"]
+    a = pd.read_csv(REPORT / "part2_absolute.csv").query("setting == 'main'")
+    p = pd.read_csv(REPORT / "part2_paired.csv").query("setting == 'main'")
+    drawn = a.merge(p[[*key, "aff_on_time"]], on=key, how="left")
+    for t in (drawn, ex):
+        t["volume"] = t["volume"].fillna("")
+    rows = []
+    for scenario, volume in [("base", ""), *CELLS]:
+        case = "undisturbed" if scenario == "base" else f"{NAMES[scenario]}, {volume}"
+        x = ex[(ex["scenario"] == scenario) & (ex["volume"] == volume)].set_index("policy")
+        y = drawn[(drawn["scenario"] == scenario) & (drawn["volume"] == volume)]
+        y = {k: g.set_index("seed").sort_index() for k, g in y.groupby("policy")}
+        for measure, (label, scale, digits) in EXACT_MEASURES.items():
+            if measure == "aff_on_time" and scenario == "base":
+                continue
+            for policy in POLICIES.values():
+                xs, ys = scale * x.loc[policy, measure], scale * y[policy][measure]
+                x0, y0 = scale * x.loc["EDD", measure], scale * y["EDD"][measure]
+                rows.append({"case": case, "measure": label, "policy": policy,
+                             "exact": round(xs, digits + 1),
+                             "drawn": fmt(interval(ys), digits),
+                             "gap_to_EDD_exact": round(xs - x0, digits + 1),
+                             "gap_to_EDD_drawn": fmt(interval(ys - y0), digits),
+                             "exact_minus_drawn": fmt(interval(xs - ys), digits)})
+    table = pd.DataFrame(rows)
+    _write(table, "exact_compare", index=False)
+    for label, g in table.groupby("measure", sort=False):
+        print(f"\n{label}")
+        print(g.drop(columns="measure").to_string(index=False))
+
+
+# The rolling schedule with a frozen interval F (decisions/rolling_F*.yaml; sweeps
+# rolling_F, 50 seeds, and rolling_F_exact, the exact-forecast world) against EDD pull,
+# paired by case and seed: drawn against part2, exact against sweep exact. Re-plan and
+# append only are reference points from the same tables. Commitment depth: at each commit,
+# the committed tours of that picker waiting to start (committed, not started), the new one
+# included if it waits; commit to start: from a tour's commit to its start.
+ROLLING = {"rolling_F10": "F10", "rolling_F30": "F30", "rolling_F60": "F60"}
+ROLLING_MEASURES = {k: EXACT_MEASURES[k] for k in
+                    ("aff_on_time", "late_shift", "open_late", "idle_while_waiting_min")}
+ROLLING_REFERENCES = ("SUB", "APP")
+
+
+def rolling_runs(name: str) -> pd.DataFrame:
+    """Every run of a rolling sweep with its measures, paired (affected orders) with the
+    undisturbed run of the same F and seed; and its commitment depth and waits."""
+    frame = cases_of(runs(name).assign(setting="main"))
+    frame["policy"] = runs(name)["decisions"].map(ROLLING).to_numpy()
+    base = frame[frame["scenario"] == "base"].set_index(["policy", "seed"])["path"]
+    events = {c: request(case) for c, case in sweep(name)["scenario"].items() if c != "base"}
+    rows = []
+    for row in frame.itertuples():
+        measures = {"policy": row.policy, "scenario": row.scenario, "volume": row.volume,
+                    "seed": row.seed, **absolute_measures(row.path)}
+        if row.scenario != "base":
+            event = events[row.scenario + ("_full" if row.volume == "full" else "")]
+            measures |= paired(row, base[(row.policy, row.seed)], event,
+                               present(SOURCE.roster, event))
+        t = pd.read_csv(row.path / "facts" / "tours.csv").dropna(subset=["commit_time"])
+        started = t.dropna(subset=["start"])
+        wait = (started["start"] - started["commit_time"]) / 60
+        same_day = np.floor(started["start"] / DAY) == np.floor(started["commit_time"] / DAY)
+        depth = [int(((g["commit_time"] <= c) & ~(g["start"] <= c)).sum())
+                 for _, g in t.groupby("picker_id") for c in g["commit_time"]]
+        measures |= {"depth_mean": float(np.mean(depth)), "depth_max": int(np.max(depth)),
+                     "wait_mean_min": float(wait.mean()),
+                     "wait_max_same_day_min": float(wait[same_day].max()),
+                     "wait_max_min": float(wait.max()), "overnight": int((~same_day).sum()),
+                     "never_started": int(len(t) - len(started))}
+        rows.append(measures)
+    return pd.DataFrame(rows)
+
+
+def rolling() -> None:
+    """Tables ``rolling_runs`` and ``rolling_exact_runs`` (one row per run), ``rolling_compare``
+    (per case, measure and policy: the paired difference to EDD pull, drawn as mean and 95 %
+    interval across seeds, exact as the single run) and ``rolling_commitments`` (per F:
+    commitment depth, commit to start, overnight and never-started tours)."""
+    pd.set_option("display.width", 250)
+    drawn_f, exact_f = rolling_runs("rolling_F"), rolling_runs("rolling_F_exact")
+    _write(drawn_f, "rolling_runs", index=False)
+    _write(exact_f, "rolling_exact_runs", index=False)
+    key = ["policy", "scenario", "volume", "seed"]
+    a = pd.read_csv(REPORT / "part2_absolute.csv").query("setting == 'main'")
+    p = pd.read_csv(REPORT / "part2_paired.csv").query("setting == 'main'")
+    drawn = pd.concat([a.merge(p[[*key, "aff_on_time"]], on=key, how="left"), drawn_f])
+    exact = pd.concat([pd.read_csv(REPORT / "exact_runs.csv"), exact_f])
+    for t in (drawn, exact):
+        t["volume"] = t["volume"].fillna("")
+    rows = []
+    for scenario, volume in [("base", ""), *CELLS]:
+        case = "undisturbed" if scenario == "base" else f"{NAMES[scenario]}, {volume}"
+        x = exact[(exact["scenario"] == scenario) & (exact["volume"] == volume)]
+        x = x.set_index("policy")
+        y = drawn[(drawn["scenario"] == scenario) & (drawn["volume"] == volume)]
+        y = {k: g.set_index("seed").sort_index() for k, g in y.groupby("policy")}
+        for measure, (label, scale, digits) in ROLLING_MEASURES.items():
+            if measure == "aff_on_time" and scenario == "base":
+                continue
+            for policy in (*ROLLING.values(), *ROLLING_REFERENCES):
+                d = scale * (y[policy][measure] - y["EDD"][measure])
+                rows.append({"case": case, "measure": label, "policy": policy,
+                             "EDD_drawn": fmt(interval(scale * y["EDD"][measure]), digits),
+                             "minus_EDD_drawn": fmt(interval(d), digits),
+                             "EDD_exact": round(scale * x.loc["EDD", measure], digits + 1),
+                             "minus_EDD_exact": round(scale * (x.loc[policy, measure]
+                                                               - x.loc["EDD", measure]),
+                                                      digits + 1)})
+    table = pd.DataFrame(rows)
+    _write(table, "rolling_compare", index=False)
+    for label, g in table.groupby("measure", sort=False):
+        print(f"\n{label}")
+        print(g.drop(columns="measure").to_string(index=False))
+    commitments = drawn_f.groupby("policy").agg(
+        depth_mean=("depth_mean", "mean"), depth_max=("depth_max", "max"),
+        wait_mean_min=("wait_mean_min", "mean"), wait_max_same_day_min=("wait_max_same_day_min", "max"),
+        wait_max_min=("wait_max_min", "max"), overnight_per_run=("overnight", "mean"),
+        never_started=("never_started", "sum")).round(2)
+    _write(commitments.reset_index(), "rolling_commitments", index=False)
+    print("\n" + commitments.to_string())
+
 
 DEPARTURE = sweep("departure")
 REQUEST = request(DEPARTURE["case"]["realistic"])
@@ -1489,7 +1670,8 @@ def departure_figure(frame: pd.DataFrame) -> None:
 
 if __name__ == "__main__":
     # ``tradeoff:<sweep>`` reads another sweep with the cases of part2 (default: part2).
-    parts = {"validation": validation, "part2": part2, "departure": departure,
+    parts = {"validation": validation, "part2": part2, "departure": departure, "exact": exact,
+             "rolling": rolling,
              "tradeoff": tradeoff, "tradeoff_deadline": tradeoff_deadline,
              "rolling_f0_check": rolling_f0_check}
     chosen = sys.argv[1:] or ["all"]
