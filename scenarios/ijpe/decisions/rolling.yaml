@@ -6,24 +6,28 @@
 # tour (drafts, committed tours not yet started, tours carried over from the
 # day before) by EDD onto the present pickers, keeping the routes, when the
 # pickers arrive or return from a break, when a picker becomes idle and at a disruption, and commits
-# the next draft of each picker; the rest stays a draft. The commitment counts
-# drafts only, so a busy picker can hold one committed tour besides the one it
-# is picking, and a revised committed tour stays committed
-# (tests/test_replanning_policies.py, rolling).
+# the next draft of each picker; the rest stays a draft. A revised committed
+# tour stays committed (tests/test_replanning_policies.py, rolling).
 #
-# Forecast start times: a committed tour starts as soon as its picker is free,
-# so the queue order is the plan. A decision that may rebuild scheduled tours
-# still counts their old planned ends in the pickers' availability
-# (StateAdapter.available_from), so the rebuilt tours are planned after the old
-# queue; with forecast start times this moves no start, it only changes which
-# picker the scheduler prefers.
+# Commitments accumulate: every decision, whichever picker triggers it, commits
+# one more draft to every picker, so a picker holds several committed tours (in
+# the base week, seed 0, on average 2.06 committed tours wait behind the one
+# that starts, at most 12). A picker executes only committed tours, in queue
+# order, so a committed tour that a later decision plans behind drafts still
+# runs before them, and no decision runs while every picker has a committed
+# tour. Kept for its runs only, not used in the paper; the rolling schedule with
+# a frozen interval is rolling_F10, rolling_F30 and rolling_F60.
+#
+# Forecast start times: a committed tour starts as soon as its picker is free.
+# A tour the decision may rebuild is planned again and holds no time in the
+# pickers' availability (StateAdapter.available_from, C21).
 batch:
   problem_class: OBRSP
   state_information:
     orders: true
     pick_lists: false
     tours: [scheduled, pending, started]    # frozen; they set when each picker is free
-    resources: [idle, reserved, busy]
+    resources: [idle, reserved, busy, leaving]
   scope:
     freeze_from: planned
     frozen_accepts: none
@@ -45,7 +49,7 @@ replan:
     orders: false
     pick_lists: false
     tours: [planned, scheduled, pending, started]
-    resources: [on_break, idle, reserved, busy]   # on a break: free at its return
+    resources: [on_break, idle, reserved, busy, leaving]   # on a break: free at its return
   scope:
     freeze_from: pending
     frozen_accepts: none

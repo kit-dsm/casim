@@ -146,13 +146,14 @@
       "type": "object"
     },
     "ResourceStates": {
-      "description": "The vocabulary of ``state_information.resources``.\n\nA classification the simulator derives from a resource's tours and\npresence, never stored and without transitions (only ``TourStates`` has\nthem): busy with a pending or started tour, otherwise on a break if absent\nwith a known return, otherwise off shift if absent, otherwise reserved if\nit has committed tours, otherwise idle.",
+      "description": "The vocabulary of ``state_information.resources``.\n\nA classification the simulator derives from a resource's tours and\npresence, never stored and without transitions (only ``TourStates`` has\nthem): busy with a pending or started tour, leaving instead if it has also\nasked to leave until the next shift (it is present until that tour ends),\notherwise on a break if absent with a known return, otherwise off shift if\nabsent, otherwise reserved if it has committed tours, otherwise idle.",
       "enum": [
         "off_shift",
         "on_break",
         "idle",
         "reserved",
-        "busy"
+        "busy",
+        "leaving"
       ],
       "title": "ResourceStates",
       "type": "string"

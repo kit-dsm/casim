@@ -24,7 +24,7 @@ batch:
     orders: true
     pick_lists: false
     tours: [scheduled, pending, started]    # frozen; they set when each picker is free
-    resources: [idle, reserved, busy]
+    resources: [idle, reserved, busy, leaving]
   scope:
     freeze_from: planned
     frozen_accepts: none
@@ -46,7 +46,7 @@ plan:
     orders: false
     pick_lists: false
     tours: [planned, scheduled, pending, started]
-    resources: [on_break, idle, reserved, busy]   # on a break: free at its return
+    resources: [on_break, idle, reserved, busy, leaving]   # on a break: free at its return
   scope:
     freeze_from: pending
     frozen_accepts: none
@@ -74,7 +74,7 @@ replan:
     orders: false
     pick_lists: false
     tours: [planned, scheduled, pending, started]
-    resources: [on_break, idle, reserved, busy]   # on a break: free at its return
+    resources: [on_break, idle, reserved, busy, leaving]   # on a break: free at its return
   scope:
     freeze_from: planned
     frozen_accepts: none

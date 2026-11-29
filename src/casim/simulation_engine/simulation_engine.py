@@ -10,7 +10,7 @@ from typing import Callable
 from tqdm import tqdm
 
 from ware_ops_algos.domain_models import Order
-from ware_ops_algos.planning.lifecycle import Accepts
+from ware_ops_algos.planning.lifecycle import Accepts, ResourceStates
 
 from casim.sources.base import DataLoader
 from casim.decision_engine.decision_engine import DecisionResult
@@ -222,12 +222,14 @@ class SimulationEngine:
                 on_time_end(self)
 
     def _log_resource_states(self) -> None:
-        """Log every resource's derived state for idle, busy and absent time."""
+        """Log every resource's derived state for idle, busy and absent time; a
+        leaving resource is busy until its tour ends (C25)."""
         resources, tours = self.state.resource_manager, self.state.tour_manager
         for resource in resources.get_resources().resources:
+            status = resources.resource_status(resource.id, tours)
             self.state.tracker.on_resource_state(
                 resource.id, self.state.current_time,
-                resources.resource_status(resource.id, tours).value)
+                (ResourceStates.BUSY if status is ResourceStates.LEAVING else status).value)
 
     def _schedule_periodic(self, decision: str) -> None:
         if decision in self.periods and not self.state.done_flag:

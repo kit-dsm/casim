@@ -315,3 +315,25 @@ def test_a_decision_sees_a_picker_on_a_break_only_if_it_names_on_break(sim):
     sim.run_until(310)
     assert sim.status(0) is ResourceStates.OFF_SHIFT
     assert sim.findings == []
+
+
+def test_a_picker_who_asked_to_leave_for_the_shift_is_leaving(sim):
+    # C25: a busy picker who asked to leave until the next shift is leaving until its
+    # tour ends. A decision sees it only if it names leaving, then free at the end of
+    # its tour (not now).
+    sim.commit(0, 1, start=0)
+    sim.push(PickerDeparture(10, 1))
+    sim.run_until(20)
+    assert sim.status(1) is ResourceStates.LEAVING
+
+    def plan(*states):
+        adapter = StateAdapter(StateInformation(resources=frozenset(states)),
+                               RevisionScope(TourStates.SCHEDULED, Accepts.NONE))
+        return adapter.transform_state(sim.state, "plan", "ORSP").dynamic_warehouse_info.plan
+
+    present = (ResourceStates.IDLE, ResourceStates.RESERVED, ResourceStates.BUSY)
+    assert plan(*present).available_from == {0: 20.0}
+    assert plan(ResourceStates.LEAVING, *present).available_from == {0: 20.0, 1: sim.d}
+    sim.run_until(sim.d + 1)
+    assert sim.status(1) is ResourceStates.OFF_SHIFT
+    assert sim.findings == []

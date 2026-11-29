@@ -13,6 +13,7 @@ planning:
     - idle
     - reserved
     - busy
+    - leaving
   scope:
     freeze_from: scheduled
     frozen_accepts: none
@@ -44,6 +45,7 @@ release_due:
     - idle
     - reserved
     - busy
+    - leaving
   scope:
     freeze_from: scheduled
     frozen_accepts: none
