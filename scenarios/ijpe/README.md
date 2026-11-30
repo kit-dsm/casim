@@ -73,9 +73,16 @@ Every variant except `scenario2_short` also exists at the full warehouse volume 
 `edd` (default): pick lists of one order, routed once with U-shape; each idle picker takes
 the open tour due first. The reaction policies of P4.1: `submitted` (push plan at the shift
 start, re-plan every unstarted tour at a disruption), `append_only`, `no_reaction` and
-`rolling` (one tour per picker at a time), and `rebalance` (no reaction, but
+`rolling` (each decision commits the next tour of every picker, so commitments accumulate;
+committed tours stay revisable), and `rebalance` (no reaction, but
 an idle picker takes over tours waiting in other queues: the committed tours are re-sorted by
 EDD whenever a picker becomes idle while work is left).
+
+`rolling_F10`, `rolling_F30`, `rolling_F60`: the rolling schedule with a frozen interval of
+F minutes. At every event and when the next planned tour comes within F, it schedules the
+uncommitted tours by EDD and commits, and freezes, every tour planned to start within F of
+now; a shift-start decision gives the committed tours of a picker who left to the present
+pickers. F = 0 is EDD pull (sweep `rolling_f0_check`).
 
 ## Sweeps and reports
 
@@ -96,6 +103,15 @@ python -m scripts.ijpe.report part2
 python -m scripts.ijpe.report tradeoff                            # unaffected orders made late
 python -m casim run scenarios/ijpe sweep=part2_shift_end --workers 8  # 1200 runs, S4 due 14:30
 python -m scripts.ijpe.report tradeoff:part2_shift_end tradeoff_deadline
+python -m casim run scenarios/ijpe sweep=exact --workers 8        # 132 runs, exact forecasts
+python -m scripts.ijpe.report exact
+python -m casim run scenarios/ijpe sweep=rolling_f0_check --workers 8  # 110 runs, F = 0 is EDD pull
+python -m scripts.ijpe.report rolling_f0_check
+python -m casim run scenarios/ijpe sweep=rolling_F --workers 8    # 1650 runs, F = 10, 30, 60
+python -m casim run scenarios/ijpe sweep=rolling_F_exact --workers 8      # 33 runs
+python -m casim run scenarios/ijpe sweep=rolling_F_shift_end --workers 8  # 600 runs
+python -m scripts.ijpe.report rolling tradeoff:part2+rolling_F tradeoff:part2_shift_end+rolling_F_shift_end
+python -m scripts.ijpe.report tradeoff_deadline:part2+rolling_F,part2_shift_end+rolling_F_shift_end
 python -m casim run scenarios/ijpe sweep=departure --workers 8    # 500 runs
 python -m scripts.ijpe.report departure
 ```

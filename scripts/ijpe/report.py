@@ -1341,8 +1341,11 @@ ROLLING_REFERENCES = ("SUB", "APP")
 def rolling_runs(name: str) -> pd.DataFrame:
     """Every run of a rolling sweep with its measures, paired (affected orders) with the
     undisturbed run of the same F and seed; and its commitment depth and waits."""
-    frame = cases_of(runs(name).assign(setting="main"))
-    frame["policy"] = runs(name)["decisions"].map(ROLLING).to_numpy()
+    raw = runs(name)
+    if "seed" not in raw:        # one seed is no axis of the run names (rolling_F_exact)
+        raw["seed"] = 0
+    frame = cases_of(raw.assign(setting="main"))
+    frame["policy"] = raw["decisions"].map(ROLLING).to_numpy()
     base = frame[frame["scenario"] == "base"].set_index(["policy", "seed"])["path"]
     events = {c: request(case) for c, case in sweep(name)["scenario"].items() if c != "base"}
     rows = []
