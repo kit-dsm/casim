@@ -90,14 +90,20 @@ def clock(text) -> float:
     return int(hours) * 3600.0 + int(minutes) * 60.0
 
 
+def store_hash(store) -> int:
+    """A neutral, reproducible number of a store: the first 8 bytes of the SHA-256
+    of its number. It orders stores independently of their size."""
+    return int.from_bytes(sha256(str(store).encode("utf-8")).digest()[:8], "big")
+
+
 def store_slot(store, count: int, shares=None) -> int:
-    """A neutral, reproducible slot index of a store (SHA-256 of its number): the
+    """A neutral, reproducible slot index of a store (``store_hash``): the
     synthetic dispatch plan of docs/ijpe/departure_fallback.md. Without ``shares``
     the slots are equally likely (the hash modulo ``count``); with ``shares`` (one
     per slot, summing to 1) the hash read as a number in [0, 1) falls into the slot
     of that share, so every profile orders the stores the same way and only cuts
     them elsewhere."""
-    value = int.from_bytes(sha256(str(store).encode("utf-8")).digest()[:8], "big")
+    value = store_hash(store)
     if shares is None:
         return value % count
     return min(int(np.searchsorted(np.cumsum(shares), value / 2.0 ** 64, side="right")),

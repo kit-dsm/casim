@@ -1,5 +1,5 @@
 # @package _global_
-# Scenario 4 at the full warehouse volume: the mail's full TE all in the area (a stress test).
+# Scenario 4 at the full warehouse volume: the mail's full TE all in the area, over 2.6 TE per order (a stress test).
 defaults:
   - scenario4
   - _self_

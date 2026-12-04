@@ -50,10 +50,10 @@ open at the end of a shift is picked in the next. `source.py` adds, from `source
 ## Variants
 
 The disruptions of plan P2.1 (`docs/ijpe/scenarios.md`): whole stores of the original
-departure's slot, largest first, at the realistic volume (the TE the partner's mail names
-times 0.32, the partner's share of the area) or, `*_full`, the full warehouse volume: the
-mail's TE all in the area (a stress test). An order's TE is 2.6 times its goods volume over
-the mean area order's (1 TE = 0.398 m³). Every deadline is the departure minus 30 minutes of
+departure in a neutral order (by store hash), until their orders reach the target: the TE
+the partner's mail names times 0.17, the area's share of TE per store and day (realistic), or all of
+it in the area (`*_full`, a stress test), over 2.6 TE per order, the partner's planning
+convention. Scenario 3 adds one generated order of a new store (three at the full volume). Every deadline is the departure minus 30 minutes of
 staging.
 
 | Variant | Rule |

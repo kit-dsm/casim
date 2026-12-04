@@ -1,10 +1,26 @@
 # @package _global_
-# Scenario 3 at the full warehouse volume: the mail's full TE all in the area (a stress test).
+# Scenario 3 at the full warehouse volume: the mail's 6 TE all in the area, 2.3
+# orders rounded up to three orders of the new store, the realistic one and two
+# more draws of G3 (a stress test).
 defaults:
   - scenario3
   - _self_
 
 source:
   disruptions:
-    scenario3:
-      template: S3_full
+    scenario3_2:
+      type: order_injection
+      template: S3_2
+      copies: 1
+      first_id: 2604159002
+      at: "2026-04-15 08:30"
+      departure: "2026-04-15 10:00"
+      attributes: {customer: new_store}
+    scenario3_3:
+      type: order_injection
+      template: S3_3
+      copies: 1
+      first_id: 2604159003
+      at: "2026-04-15 08:30"
+      departure: "2026-04-15 10:00"
+      attributes: {customer: new_store}

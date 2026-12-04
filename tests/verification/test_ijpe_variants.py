@@ -4,6 +4,7 @@ The variants select whole stores from the lists that scripts/ijpe/data.py
 writes into the confidential canonical tables, so the tests need the IJPE data.
 """
 
+import math
 from pathlib import Path
 
 import pandas as pd
@@ -13,13 +14,13 @@ from omegaconf import OmegaConf
 from casim.events.operational_events import OrderArrival, OrderStreamClosed, TruckDisruption
 from casim.run import compose_scenario
 from casim.sources.base import build_source
-from scripts.ijpe.data import LEVELS, S3, STORE_SCENARIOS, slot_hour, te_m3
+from scripts.ijpe.data import S3, STORE_SCENARIOS, levels, neutral, slot_hour, target_orders
 
 ROOT = Path(__file__).resolve().parents[2]
 WEEK = ROOT / "scenarios" / "ijpe"
 TABLES = ROOT / "scenarios" / "ijpe" / "data" / "canonical"
 pytestmark = pytest.mark.skipif(
-    not (TABLES / "templates" / "S3_realistic.csv").exists(),
+    not (TABLES / "templates" / "S3_1.csv").exists(),
     reason="confidential IJPE data with the P2.1 selections (python -m scripts.ijpe.data)")
 H, DAY = 3600.0, 86400.0
 MONDAY, WEDNESDAY, THURSDAY = 2 * DAY, 4 * DAY, 5 * DAY     # epoch Saturday 2026-04-11
@@ -77,16 +78,21 @@ def test_an_advanced_departure_moves_the_deadline_of_whole_stores(plain, variant
     _whole_stores_of_the_slot(truck.order_ids, scenario)
 
 
-def test_a_new_store_order_of_the_target_volume_arrives_on_wednesday(plain):
-    source, events = _week("scenario3")
+@pytest.mark.parametrize("variant, level", [("scenario3", "realistic"), ("scenario3_full", "full")])
+def test_new_store_orders_of_the_target_number_arrive_on_wednesday(plain, variant, level):
+    """The target in orders (the mail's 6 TE x share over 2.6) rounded up: one order
+    at the realistic level, three at the full one, the first being the same."""
+    source, events = _week(variant)
+    count = math.ceil(target_orders(S3[1], levels(_orders())[level]))
+    assert count == {"realistic": 1, "full": 3}[level]
+    ids = {2604159001 + k for k in range(count)}
     added = set(_arrivals(events)) - set(_arrivals(plain[1]))
-    assert added == set(source.affected_order_ids) == {2604159001}
-    [order] = [_arrivals(events)[i] for i in added]
-    assert (order.time, order.order.due_date) == (WEDNESDAY + 8.5 * H, WEDNESDAY + 9.5 * H)
-    template = pd.read_csv(TABLES / "templates" / "S3_realistic.csv")
-    assert len(order.order.order_positions) == len(template)
-    target = S3[1] * LEVELS["realistic"] * te_m3(pd.read_csv(TABLES / "lines.csv"))
-    assert abs(template["volume"].sum() / target - 1) <= 0.15
+    assert added == set(source.affected_order_ids) == ids
+    for k, order_id in enumerate(sorted(ids), start=1):
+        order = _arrivals(events)[order_id]
+        assert (order.time, order.order.due_date) == (WEDNESDAY + 8.5 * H, WEDNESDAY + 9.5 * H)
+        template = pd.read_csv(TABLES / "templates" / f"S3_{k}.csv")
+        assert len(order.order.order_positions) == len(template)
     assert [e.time for e in events if isinstance(e, OrderStreamClosed)] == [
         e.time for e in plain[1] if isinstance(e, OrderStreamClosed)]
 
@@ -143,23 +149,30 @@ def test_scenarios_two_and_four_combine_without_a_shared_order():
     assert set(source.affected_order_ids) == set(moved.affected_order_ids) | set(truck.order_ids)
 
 
+def test_the_area_share_is_its_te_per_store_day_over_the_warehouses():
+    """Monday to Thursday: 2.6 TE per order times the area's orders over its
+    store-days, over 4,500 TE for 200 stores; the partner's 32 % is a share of picks."""
+    assert levels(_orders()) == {"realistic": 0.17, "full": 1.0}
+
+
 @pytest.mark.parametrize("scenario", sorted(STORE_SCENARIOS))
-def test_both_volumes_are_filled_to_the_target_or_take_the_whole_slot(scenario):
-    """Both levels (0.32 of the mail's TE and all of it) lie within 25 % of the
-    target, in TE of the mean area order over 2.6; a slot that holds less than the
-    target is taken whole (S4, full)."""
-    day, _, mail = STORE_SCENARIOS[scenario]
-    lists = pd.read_csv(TABLES / "lists.csv")
-    lines = pd.read_csv(TABLES / "lines.csv")
-    volume = lines.groupby("order_id")["volume"].sum() / te_m3(lines)
-    assert volume.mean() == pytest.approx(2.6)
-    for level, share in LEVELS.items():
-        ids = lists.loc[lists["list"] == f"{scenario}_{level}", "order_id"]
-        te, target = volume[ids].sum(), share * mail
-        if te < target:
-            _whole_stores_of_the_slot(ids, scenario)
-            orders = _orders()
-            today = orders[orders["day"] == day]
-            slot = today[slot_hour(today["customer"]) == STORE_SCENARIOS[scenario][1]]
-            assert set(ids) == set(slot["order_id"])
-        assert abs(te / target - 1) <= 0.25, (scenario, level)
+def test_whole_stores_in_neutral_order_until_the_orders_reach_the_target(scenario):
+    """Both levels take the first stores of the departure in ascending store hash
+    whose orders reach the target (the mail's TE x share over 2.6), and no more; a
+    departure with fewer orders is taken whole (S4, full)."""
+    day, hour, mail = STORE_SCENARIOS[scenario]
+    orders = _orders()
+    today = orders[orders["day"] == day]
+    counts = today.groupby("customer")["order_id"].count()
+    pool = neutral(counts[slot_hour(counts.index.to_series()) == hour])
+    for level, share in levels(orders).items():
+        ids = _listed(f"{scenario}_{level}")
+        _whole_stores_of_the_slot(ids, scenario)
+        stores = set(today.loc[today["order_id"].isin(ids), "customer"])
+        prefix = list(pool.index[:len(stores)])
+        assert set(prefix) == stores, (scenario, level)
+        target = target_orders(mail, share)
+        if len(ids) < target:
+            assert len(stores) == len(pool), (scenario, level)
+        else:
+            assert pool[prefix[:-1]].sum() < target <= len(ids), (scenario, level)

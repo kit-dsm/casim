@@ -30,36 +30,42 @@ Prints counts and aggregates only. Three steps, in this order:
 - ``layout.csv``: the grid layout.
 
 3. The disruption selections of the experiments (plan P2.1, docs/ijpe/scenarios.md).
-   A store's volume is counted in transport units (TE) by the partner's
-planning convention: the average order is 2.6 TE, so an order's TE is 2.6
-times its goods volume (``volume`` of the canonical lines) over the mean goods
-volume of the area's orders (``te_m3``: 1 TE is that mean over 2.6). Recorded
-and generated orders follow the same rule. Each scenario advances or adds a
-share of the TE the partner's mail names for it (S1 120, S2 100, S3 6, S4 200),
-at two levels:
+   Following the partner's planning convention, an order corresponds to 2.6 TE
+on average (8,182 orders = 21,286 TE), so a scenario's volume in the area is
+converted into a number of orders: the TE the partner's mail names for it (S1
+120, S2 100, S3 6, S4 200) times the area's share, over 2.6. Two levels:
 
-- ``realistic``: 0.32 of it, the partner's share of the area (aisles 1 to 10)
-  in the warehouse's picks;
-- ``full``: all of it in the area (a stress test).
+- ``realistic``: the area's share of a warehouse volume (``area_share``). The
+  area serves practically all stores of a day (174 to 205 on Monday to
+  Thursday, against about 200 warehouse-wide), so its share is the area's TE
+  per store and day (2.6 times its orders over its store-days, Monday to
+  Thursday) over the warehouse's (about 4,500 TE for about 200 stores a day,
+  submitted manuscript, Section 4.1): 0.17. The partner's 32 % is a share of
+  picks, not of TE;
+- ``full``: share 1, all of it in the area (a stress test).
 
-- S1 (Monday), S2 (Thursday), S4 (Thursday): whole stores of the slot of the
-  original departure on the scenario day ("13:00" is the 14:00 slot; S4's
-  Thursday 10:00 is the 10:00 slot), largest first until the target is
-  reached. A slot holding less than the target is taken whole and the
-  shortfall is printed. A store's slot comes from the scenario's own dispatch
-  rule (``source.due_dates`` of ``scenarios/ijpe/scenario.yaml`` with
-  ``scenarios.ijpe.source.store_slot``), so another store-to-slot rule changes
-  the selection with it.
-- S3 (Wednesday): one order of a new store from the order generator G3
-  (``scripts.ijpe.generator``): a zone order of a Wednesday store-day
-  profile, the first of 2,000 draws within 15 % of the target TE, else
-  the closest.
+- S1 (Monday), S2 (Thursday), S4 (Thursday): whole stores of the original
+  departure on the scenario day ("13:00" is the 14:00 departure; S4's
+  Thursday 10:00 is the 10:00 departure), in a neutral order (ascending
+  ``store_hash``, the number the dispatch rule also uses), until their orders
+  reach the target. A departure with fewer orders is taken whole. The neutral
+  order keeps the moved orders average ones, for which 2.6 TE holds; largest
+  first would pick larger orders. A store's departure comes from the
+  scenario's own dispatch rule (``source.due_dates`` of
+  ``scenarios/ijpe/scenario.yaml`` with ``scenarios.ijpe.source.store_slot``),
+  so another store-to-departure rule changes the selection with it. Goods
+  volume does not enter; it is printed as a description.
+- S3 (Wednesday): the target rounded up, in orders of a new store drawn from
+  the order generator G3 (``scripts.ijpe.generator``): zone orders of
+  Wednesday store-day profiles with one store effect, seeded draws without a
+  volume target (realistic one order, full three).
 
 Selections are named lists in ``lists.csv`` (``S1_realistic``, ``S1_full``,
-...) next to the warehouse's lists, S3 orders templates
-(``templates/S3_realistic.csv``, ``templates/S3_full.csv``), all in the
-confidential canonical folder. The variants ``scenario<k>`` name the
-realistic level, ``scenario<k>_full`` the full one.
+...) next to the warehouse's lists, and the S3 orders templates
+(``templates/S3_1.csv`` to ``S3_3.csv``: the realistic level injects the
+first, the full level all three), all in the confidential canonical folder.
+The variants ``scenario<k>`` name the realistic level, ``scenario<k>_full`` the
+full one.
 
 The fit (``scripts/ijpe/fit.py``) reads the tables next.
 """
@@ -73,7 +79,7 @@ import pandas as pd
 import yaml
 
 from casim.sources.grid_layout import GridLayout
-from scenarios.ijpe.source import store_slot
+from scenarios.ijpe.source import store_hash, store_slot
 from scripts.ijpe import CACHE, CANONICAL, DATA, EXPORT, SCENARIO, STUDY_DAYS
 from scripts.ijpe.generator import fit, load, zone_order
 from scripts.ijpe.wms_export import (
@@ -154,10 +160,11 @@ def canonical() -> None:
 
 
 TE_PER_ORDER = 2.6     # the partner's planning convention: TE of the average order
-AREA_SHARE = 0.32      # the partner's share of the area in the warehouse's picks
-LEVELS = {"realistic": AREA_SHARE, "full": 1.0}   # share of the mail's TE in the area
-ACCEPT = 0.15
-STORE_SCENARIOS = {  # day, departure hour of the selected stores' slot, TE of the mail
+WAREHOUSE_TE_PER_DAY = 4500      # submitted manuscript, Section 4.1: about 4,500 roll containers
+WAREHOUSE_STORES_PER_DAY = 200   # ... a day for approximately 200 customers
+TYPICAL_DAYS = ("2026-04-13", "2026-04-14", "2026-04-15", "2026-04-16")  # Monday to Thursday
+FULL = 1.0             # the full warehouse volume: all of the mail's TE in the area
+STORE_SCENARIOS = {  # day, departure hour of the selected stores, TE of the mail
     "S1": ("2026-04-13", 14, 120),
     "S2": ("2026-04-16", 14, 100),
     "S4": ("2026-04-16", 10, 200),
@@ -173,64 +180,77 @@ def slot_hour(stores: pd.Series) -> pd.Series:
     return stores.map(lambda store: hours[store_slot(store, len(hours))])
 
 
-def te_m3(lines: pd.DataFrame) -> float:
-    """m³ per TE: the mean goods volume of the area's orders over 2.6 TE."""
-    return float(lines.groupby("order_id")["volume"].sum().mean() / TE_PER_ORDER)
+def area_share(orders: pd.DataFrame) -> float:
+    """The area's share of a warehouse volume: its TE per store and day over the
+    warehouse's, Monday to Thursday (Saturday and the partial Friday are not
+    typical); the area serves practically all stores of a day."""
+    days = orders[orders["day"].isin(TYPICAL_DAYS)]
+    area = TE_PER_ORDER * len(days) / days.groupby(["day", "customer"]).ngroups
+    return round(area / (WAREHOUSE_TE_PER_DAY / WAREHOUSE_STORES_PER_DAY), 2)
 
 
-def fill(te: pd.Series, target: float, order) -> list:
-    chosen, total = [], 0.0
-    for store in order:
+def levels(orders: pd.DataFrame) -> dict[str, float]:
+    """Share of the mail's TE in the area per volume level."""
+    return {"realistic": area_share(orders), "full": FULL}
+
+
+def target_orders(mail: float, share: float) -> float:
+    """A scenario's volume in the area as a number of average orders of 2.6 TE."""
+    return share * mail / TE_PER_ORDER
+
+
+def neutral(counts: pd.Series) -> pd.Series:
+    """The stores (index) in ascending ``store_hash``, independent of their size."""
+    return counts.iloc[np.argsort([store_hash(store) for store in counts.index], kind="stable")]
+
+
+def fill(counts: pd.Series, target: float) -> list:
+    """Whole stores in the order of ``counts`` until their orders reach ``target``."""
+    chosen, total = [], 0
+    for store, count in counts.items():
         if total >= target:
             break
         chosen.append(store)
-        total += te[store]
+        total += count
     return chosen
 
 
 def store_selections(orders: pd.DataFrame, lines: pd.DataFrame):
     volume = lines.groupby("order_id")["volume"].sum()
-    orders = orders.assign(te=orders["order_id"].map(volume) / te_m3(lines))
+    per_order = lines.groupby("order_id").size()
     rows, report = [], []
     for name, (day, hour, mail) in STORE_SCENARIOS.items():
         today = orders[orders["day"] == day]
-        te = today.groupby("customer")["te"].sum()
-        pool = te[slot_hour(te.index.to_series()) == hour].sort_values(ascending=False)
-        for level, share in LEVELS.items():
-            target = share * mail
-            stores = fill(pool, target, pool.index)
+        counts = today.groupby("customer")["order_id"].count()
+        pool = neutral(counts[slot_hour(counts.index.to_series()) == hour])
+        for level, share in levels(orders).items():
+            target = target_orders(mail, share)
+            stores = fill(pool, target)
             ids = today.loc[today["customer"].isin(stores), "order_id"]
             rows += [(f"{name}_{level}", int(i)) for i in ids]
-            report.append({"scenario": name, "level": level, "target TE": target,
-                           "pool TE": pool.sum(), "stores": len(stores), "orders": len(ids),
-                           "lines": int(lines["order_id"].isin(ids).sum()),
-                           "TE": pool[stores].sum(),
-                           "deviation": pool[stores].sum() / target - 1})
+            report.append({"scenario": name, "level": level, "target orders": target,
+                           "departure orders": int(pool.sum()), "stores": len(stores),
+                           "orders": len(ids), "lines": int(per_order[ids].sum()),
+                           "m3 per order": float(volume[ids].mean()),
+                           "lines per order": float(per_order[ids].mean())})
     return rows, pd.DataFrame(report)
 
 
 def s3_templates(orders: pd.DataFrame, lines: pd.DataFrame, rng) -> pd.DataFrame:
+    """The new store's orders: seeded G3 draws, as many as the full level needs."""
     cal = fit(orders, lines)
     day, mail = S3
     profiles = cal["day_profiles"][day]
-    report, unit = [], te_m3(lines)
-    for level, share in LEVELS.items():
-        target = share * mail * unit
-        best, best_error = None, np.inf
-        effect = rng.normal(0.0, np.sqrt(cal["store_share"]))
-        for _ in range(2000):
-            zone, n_lines = profiles[rng.integers(len(profiles))][0]
-            rows = zone_order(cal, rng, zone, int(n_lines), effect)
-            error = abs(sum(r[4] for r in rows) - target) / target
-            if error < best_error:
-                best, best_error = rows, error
-            if error <= ACCEPT:
-                break
-        frame = pd.DataFrame(best, columns=["article", "quantity", "x", "y", "volume"])
-        frame.to_csv(CANONICAL / "templates" / f"S3_{level}.csv", index=False)
-        report.append({"scenario": "S3", "level": level, "target TE": target / unit,
-                       "orders": 1, "lines": len(frame), "TE": frame["volume"].sum() / unit,
-                       "deviation": frame["volume"].sum() / target - 1})
+    effect = rng.normal(0.0, np.sqrt(cal["store_share"]))
+    report = []
+    for k in range(1, int(np.ceil(target_orders(mail, FULL))) + 1):
+        zone, n_lines = profiles[rng.integers(len(profiles))][0]
+        frame = pd.DataFrame(zone_order(cal, rng, zone, int(n_lines), effect),
+                             columns=["article", "quantity", "x", "y", "volume"])
+        frame.to_csv(CANONICAL / "templates" / f"S3_{k}.csv", index=False)
+        report.append({"scenario": "S3", "level": f"order {k}", "orders": 1,
+                       "lines": len(frame), "m3 per order": float(frame["volume"].sum()),
+                       "lines per order": float(len(frame))})
     return pd.DataFrame(report)
 
 
@@ -245,7 +265,13 @@ def selections() -> None:
     lists = lists[~lists["list"].str.contains("_")]  # keep the warehouse's lists, replace ours
     lists = pd.concat([lists, pd.DataFrame(rows, columns=["list", "order_id"])], ignore_index=True)
     lists.to_csv(CANONICAL / "lists.csv", index=False)
-    print(f"1 TE = {te_m3(lines):.3f} m3 of goods")
+    targets = {name: mail for name, (_, _, mail) in STORE_SCENARIOS.items()} | {"S3": S3[1]}
+    share = area_share(orders)
+    print(f"area share {share:.2f}; target orders (realistic / full): " + ", ".join(
+        f"{name} {target_orders(mail, share):.1f} / {target_orders(mail, FULL):.1f}"
+        for name, mail in targets.items()))
+    print(f"all area orders: {lines.groupby('order_id')['volume'].sum().mean():.2f} m3, "
+          f"{lines.groupby('order_id').size().mean():.0f} lines on average")
     print(report.to_string(index=False, float_format=lambda x: f"{x:,.2f}"))
 
 

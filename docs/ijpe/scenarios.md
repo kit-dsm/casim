@@ -31,11 +31,11 @@ area's share of the warehouse's volume.
    many area orders. They treat warehouse volume as area volume and are 3 to 4
    times too large if the area is a proportional part of the warehouse.
 3. The selections use the partner's planning convention (B, Decision): an
-   order's TE is 2.6 times its goods volume over the mean goods volume of the
-   area's orders (1 TE = 0.398 m³), and the area takes 0.32 of the warehouse's
-   TE at the realistic level and all of it at the full warehouse volume (a
-   stress test). The data alone would put the area's share of the early
-   shift's volume at about 0.21 to 0.25; that stays a sensitivity.
+   order is 2.6 TE on average, so a scenario's TE in the area becomes a number
+   of orders; the area takes 0.17 of the warehouse's TE at the realistic level
+   and all of it at the full warehouse volume (a stress test). The data alone
+   would put the area's share of the early shift's volume at about 0.21 to
+   0.25; that stays a sensitivity.
 4. The workbook's own arithmetic shows a shortfall only for S2 (Thursday, 92
    TE short at 11:00, 98 TE at 12:00) and, for S4, on Wednesday at 11:00 (26
    TE). S1 leaves at least 167 TE of slack. S4 does not relieve Thursday in the
@@ -181,23 +181,40 @@ volume share.
 
 **Decision (the partner's convention).** The partner plans with 2.6 TE per
 average order ("8,182 orders = 21,286 TE") and 1.6 TE per pallet, and gives the
-area (aisles 1 to 10) 32 % of the picks. The selections use that convention:
+area (aisles 1 to 10) 32 % of the picks. The selections use the convention for
+TE and derive the area's share of TE from first principles:
 
-- an order's TE is 2.6 times its goods volume over the mean goods volume of the
-  area's orders, so 1 TE = 0.398 m³ (the mean area order of 1.036 m³ over 2.6),
-  computed from the canonical lines rather than fixed; recorded and generated
-  orders follow the same rule, so the generated S3 order needs no carrier
-  assumption;
-- the area takes 0.32 of the TE the partner's mail names for a scenario at the
+- 1 TE is one parking space (a roll container), a Euro pallet 1.6 TE
+  (submitted manuscript, Section 4.1), and an order 2.6 TE on average; a
+  scenario's TE in the area is therefore converted into a number of orders,
+  TE x share / 2.6, and goods volume does not enter the rule;
+- the area takes 0.17 of the TE the partner's mail names for a scenario at the
   realistic level, and all of it at the full warehouse volume (a stress test).
+  The 32 % is a share of picks, not of TE. A share of a warehouse volume
+  compares the same stores, day and unit, and the area serves practically all
+  stores of a day (174 to 205 on Monday to Thursday, about 200 warehouse-wide),
+  so the share is the area's TE per store and day (2.6 times its orders over
+  its store-days, Monday to Thursday: 3.81 TE) over the warehouse's (about
+  4,500 TE for about 200 stores, submitted manuscript, Section 4.1: 22.5 TE),
+  0.17 (`area_share` in `scripts/ijpe/data.py`). By day, the area's 715 TE of
+  4,500 give 0.16.
 
-Checks: the recorded carriers average 1.83 per order against 1.62 pallets by
-the rule (correlation 0.72 per order). The area's TE over the workbook's
+Paper wording: "Following the partner's planning convention, an order
+corresponds to 2.6 TU on average (8,182 orders = 21,286 TU), so a scenario's
+volume in the area is converted into a number of orders, and whole stores of
+the affected departure are moved until it is reached. The studied area serves
+practically all stores of a day; its share of a warehouse volume is the area's
+TU per store and day divided by the warehouse's (4,500 TU for about 200
+stores, Section 4.1), 0.17."
+
+Checks: 2.6 TE per order holds for the moved volume only if the moved orders
+are average ones, so stores are taken in a neutral order (C). They average
+0.92 to 1.04 m³ of goods and 39 to 46 lines, against 1.04 m³ and 45 lines for
+all area orders. The partner's own sheets use the same conversion (S2: 100 TE
+= 38 orders; S5: 200 TE = 76 orders). The area's TE over the workbook's
 required TE by 14:30 is 0.24 (0.20 to 0.30 on Monday to Thursday), a
-sensitivity only. The partner's own sheets S1 to S5 were built as orders = TE
-/ 2.6, so they disagree with the rule where their orders are larger than
-average. Open with the partner, and not part of the rule: what carrier codes 39
-and 40 are, and whether a roll container counts as 1 TE.
+sensitivity only. Open with the partner, and not part of the rule: what
+carrier codes 39 and 40 are.
 
 ## C. How is the affected volume defined?
 
@@ -243,23 +260,26 @@ closest to the target. Slots per F (the 14:00 slot stands for "13:00", the
 The table above used α = 0.21 and carrier-based TE; the selections now
 follow B's decision.
 
-**Decision.** The target is the scaled TE volume. The selection unit is the
-whole store (S1, S2, S4), drawn from the slot of the original departure on the
-scenario day, largest first until the target is reached; a slot holding less
-than the target is taken whole. S3 is one order of a new store drawn from the
-order generator to the target. `python -m scripts.ijpe.data` writes and prints
-the selections:
+**Decision.** The target is the scenario's TE in the area as a number of
+orders (TE x share / 2.6). The selection unit is the whole store (S1, S2, S4),
+drawn from the original departure on the scenario day in a neutral order
+(ascending SHA-256 number of the store, the number the synthetic dispatch plan
+also uses) until the orders reach the target; a departure with fewer orders is
+taken whole. Largest first would select larger than average orders, for which
+2.6 TE per order does not hold. S3 is the target rounded up in orders of a new
+store, seeded draws of the order generator without a volume target.
+`python -m scripts.ijpe.data` writes and prints the selections:
 
-| Scenario | Level | Target, TE | Stores | Orders | Lines | TE |
-|---|---|---:|---:|---:|---:|---:|
-| S1, Monday, 14:00 slot | realistic | 38.4 | 5 | 9 | 597 | 44.1 |
-| | full | 120 | 28 | 37 | 1,754 | 120.0 |
-| S2, Thursday, 14:00 slot | realistic | 32 | 4 | 7 | 414 | 34.7 |
-| | full | 100 | 17 | 30 | 1,597 | 101.6 |
-| S4, Thursday, 10:00 slot | realistic | 64 | 9 | 17 | 949 | 64.7 |
-| | full | 200 | 45 | 72 | 3,014 | 169.6 (the whole slot, 15 % short) |
-| S3, Wednesday | realistic | 1.92 | new | 1 | 48 | 2.18 |
-| | full | 6 | new | 1 | 68 | 5.36 |
+| Scenario | Level | Target, orders | Stores | Orders | Lines |
+|---|---|---:|---:|---:|---:|
+| S1, Monday, 14:00 departure | realistic | 7.8 | 8 | 8 | 315 |
+| | full | 46.2 | 41 | 47 | 1,881 |
+| S2, Thursday, 14:00 departure | realistic | 6.5 | 5 | 7 | 296 |
+| | full | 38.5 | 28 | 39 | 1,716 |
+| S4, Thursday, 10:00 departure | realistic | 13.1 | 10 | 14 | 645 |
+| | full | 76.9 | 45 | 72 | 3,014 (the whole departure, 5 short) |
+| S3, Wednesday | realistic | 0.39 | new | 1 | 48 |
+| | full | 2.3 | new | 3 | 110 |
 
 ## D. Selection sensitivity
 
@@ -446,11 +466,11 @@ accepted on 20 November). Proposed: this document.
 
 | | Submitted | Revision (`scenarios/ijpe/variants/`) |
 |---|---|---|
-| Volume basis | workbook TE unscaled, 1.6 TE per order | the mail's TE × 0.32 (realistic) or × 1 (full), TE by goods volume, 2.6 per average area order |
-| S1 | Monday 07:30; orders due 13:00 or later to 10:00 until 1.6 × orders ≥ 120: all 72 such orders | whole stores of the 14:00 slot, 9 orders (37 full), deadline 09:30 |
-| S2 | Thursday 10:30, due 13:00 or later to 11:00, configured with 120 TE (not 100); 50 orders in the paper, unexplained (P2.2) | whole stores of the 14:00 slot, 7 orders (30 full), request 09:30, deadline 10:30 |
-| S3 | Tuesday 08:30, ⌈6 / 1.6⌉ = 4 generated orders, due 10:00 | Wednesday 08:30, one generated order of 1.92 TE (6 full), deadline 09:30 |
-| S4 | Wednesday 06:30, Thursday orders due exactly 10:00 (the 09:00 to 10:00 completion bucket) moved, up to 125: 20 orders; the TE did not bind | whole stores of Thursday's 10:00 slot moved to Wednesday 06:30, 17 orders (72 full), deadline 09:30 |
+| Volume basis | workbook TE unscaled, 1.6 TE per order | the mail's TE × 0.17 (realistic) or × 1 (full), over 2.6 TE per order |
+| S1 | Monday 07:30; orders due 13:00 or later to 10:00 until 1.6 × orders ≥ 120: all 72 such orders | whole stores of the 14:00 departure, 8 orders (47 full), deadline 09:30 |
+| S2 | Thursday 10:30, due 13:00 or later to 11:00, configured with 120 TE (not 100); 50 orders in the paper, unexplained (P2.2) | whole stores of the 14:00 departure, 7 orders (39 full), request 09:30, deadline 10:30 |
+| S3 | Tuesday 08:30, ⌈6 / 1.6⌉ = 4 generated orders, due 10:00 | Wednesday 08:30, one generated order (3 full), deadline 09:30 |
+| S4 | Wednesday 06:30, Thursday orders due exactly 10:00 (the 09:00 to 10:00 completion bucket) moved, up to 125: 20 orders; the TE did not bind | whole stores of Thursday's 10:00 departure moved to Wednesday 06:30, 14 orders (72 full), deadline 09:30 |
 | S2+S4 | not run | union, with the pre-picking caveat above |
 | Experiment | one point per scenario | two levels per scenario under five policies (sweep `part2`) |
 
@@ -461,9 +481,10 @@ accepted on 20 November). Proposed: this document.
    or per order)?
 3. Does a row such as "10:00" mean departures by 10:00 or between 10:00 and
    11:00, and is the 23:00 row the late shift's volume?
-4. Answered: the area's share is the partner's 32 % of the picks, and TE
-   follows the planning convention of 2.6 TE per average order (B).
-5. What are carrier codes 39 and 40, and does a roll container count as 1 TE?
+4. Answered: an order is 2.6 TE by the planning convention; the area's share
+   of TE, 0.17, follows from TE per store and day (B). The 32 % is a share of
+   picks.
+5. What are carrier codes 39 and 40? (A roll container is 1 TE, B.)
    (Not part of the rule. The data shows that VOLUMEN_KOLLI is litres per
    package, MENGE_IST counts units, and a type-40 carrier holds 1.8 times a
    type-39 carrier.)
@@ -483,7 +504,8 @@ accepted on 20 November). Proposed: this document.
 
 ## Decisions for the user
 
-1. Decided: the partner's convention (B); 0.24 from the data is a sensitivity
+1. Decided: 2.6 TE per order by the partner's convention and the area's share
+   0.17 from TE per store and day (B); 0.24 from the workbook is a sensitivity
    only.
 2. Store selection from the original slot with a TE target, fixed rule plus
    selections within replications (C, D).

@@ -1,6 +1,7 @@
 # @package _global_
 # Scenario 4 (plan P2.1): a proactive shift. Whole stores of Thursday's 10:00
-# slot totalling the target (the mail's 200 TE x 0.32, the realistic level) are picked on Wednesday:
+# departure holding the target number of orders (the mail's 200 TE x 0.17 over
+# 2.6 TE per order, the realistic level) are picked on Wednesday:
 # they arrive at 06:30 and are due at 09:30; Thursday has them no more.
 # The week releases orders on their own day; whether the warehouse already
 # picks next-day volume ahead is not in the export.
