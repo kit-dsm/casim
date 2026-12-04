@@ -150,7 +150,7 @@ class Run:
 
 
 def draw_panel(ax, run: Run, t: float, title: str, speed: float, setup_time: float,
-               clock: bool, max_waiting_shown: int = 12):
+               clock: bool, compact: bool = False, max_waiting_shown: int = 12):
     ax.clear()
     ax.set_xlim(*run.xlim)
     ax.set_ylim(*run.ylim)
@@ -208,18 +208,24 @@ def draw_panel(ax, run: Run, t: float, title: str, speed: float, setup_time: flo
     started = sum(tr["n"] for tr in run.tours if tr["start"] <= t)
     done = sum(tr["n"] for tr in run.tours if tr["end"] <= t)
     waiting = max(0, arrived - started)
-    for i in range(min(waiting, max_waiting_shown)):
+    for i in range(min(waiting, 8 if compact else max_waiting_shown)):
         ax.add_patch(Rectangle((dx + (0.6 + i * 0.66) * a, dy - 0.55 * c), 0.46 * a, 0.9 * c, color=TEXT, lw=0))
 
-    line = f"{done} / {run.n_orders} orders done, {waiting} waiting"
-    if run.n_pickers > 1:
-        line += f", {len(active)} of {run.n_pickers} pickers on a tour"
-    ax.text(0.0, -0.05, line, transform=ax.transAxes, fontsize=14, color=TEXT, va="top")
-    if t >= run.finish:
-        label = f"all done at {hhmm(run.finish, True)}" if clock else f"all done after {hhmm(run.finish)}"
-        ax.text(0.0, -0.12, label, transform=ax.transAxes, fontsize=15, color=PICKER, fontweight="bold", va="top")
+    if compact:  # only the clock, large; the end time stays once the run is done
+        done_txt = t >= run.finish
+        label = hhmm(run.finish, clock) if done_txt else hhmm(t, clock)
+        ax.text(0.0, -0.04, label, transform=ax.transAxes, fontsize=24,
+                color=PICKER if done_txt else MUTED, fontweight="bold" if done_txt else "normal", va="top")
     else:
-        ax.text(0.0, -0.12, f"time {hhmm(t, clock)}", transform=ax.transAxes, fontsize=14, color=MUTED, va="top")
+        line = f"{done} / {run.n_orders} orders done, {waiting} waiting"
+        if run.n_pickers > 1:
+            line += f", {len(active)} of {run.n_pickers} pickers on a tour"
+        ax.text(0.0, -0.05, line, transform=ax.transAxes, fontsize=14, color=TEXT, va="top")
+        if t >= run.finish:
+            label = f"all done at {hhmm(run.finish, True)}" if clock else f"all done after {hhmm(run.finish)}"
+            ax.text(0.0, -0.12, label, transform=ax.transAxes, fontsize=15, color=PICKER, fontweight="bold", va="top")
+        else:
+            ax.text(0.0, -0.12, f"time {hhmm(t, clock)}", transform=ax.transAxes, fontsize=14, color=MUTED, va="top")
 
     if run.dock_capacity:
         level = run.dock_level(t)
@@ -247,6 +253,7 @@ def main():
     ap.add_argument("--t0", type=float, default=None,
                     help="simulated time of the first frame (default 0); -1 starts 10 min before the first tour")
     ap.add_argument("--clock", action="store_true", help="show the time of day instead of elapsed time")
+    ap.add_argument("--compact", action="store_true", help="only a large clock under each panel, for small panels")
     ap.add_argument("--still", type=float, default=None,
                     help="instead of a video, write a PNG of this simulated time (seconds)")
     args = ap.parse_args()
@@ -262,20 +269,21 @@ def main():
     w, h = args.panel_size
     fig, axes = plt.subplots(1, len(runs), figsize=(w * len(runs), h), dpi=100, squeeze=False)
     axes = axes[0]
-    fig.subplots_adjust(left=0.01, right=0.99, top=0.92 if any(titles) else 0.98, bottom=0.17, wspace=0.08)
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.92 if any(titles) else 0.98,
+                        bottom=0.11 if args.compact else 0.17, wspace=0.08)
 
     def frame(i):
         # the held last frame shows the state shortly after the end, when decision rings have faded
         t = t_end + args.speed if i >= n_frames - 1 else t0 + i / args.fps * args.speed
         for ax, run, title in zip(axes, runs, titles):
-            draw_panel(ax, run, t, title, args.speed, args.setup_time, args.clock)
+            draw_panel(ax, run, t, title, args.speed, args.setup_time, args.clock, args.compact)
         return []
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     if args.still is not None:
         for ax, run, title in zip(axes, runs, titles):
-            draw_panel(ax, run, args.still, title, args.speed, args.setup_time, args.clock)
+            draw_panel(ax, run, args.still, title, args.speed, args.setup_time, args.clock, args.compact)
         fig.savefig(out, dpi=100)
         return
     anim = FuncAnimation(fig, frame, frames=n_frames + n_hold, blit=False)
