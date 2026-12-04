@@ -1,8 +1,10 @@
 """Record a run as a JSON trace for replay and animation.
 
-The trace holds what is needed to redraw a run: the layout nodes, order
-arrivals, every trigger with the result of its conditions, the tours with
-their annotated routes, the picker positions at node arrivals and the picks.
+The trace holds what is needed to redraw a run: the layout nodes and storage
+locations, order arrivals, every trigger with the result of its conditions,
+the tours with their picker and annotated route, the picker positions at
+node arrivals, the picks and, if the state has a dock manager, the dock level
+and the truck departures.
 ``scenarios/scenario_henn_online/scripts/make_opening_animation.py`` renders
 such traces to video.
 """
@@ -14,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from casim.events.operational_events import (
     FlushRemainingOrders,
+    TruckDeparture,
     NodeArrival,
     OrderArrival,
     PickComplete,
@@ -42,18 +45,25 @@ class TraceLogger(EventLogger):
     def on_reset(self, sim: SimulationEngine, domain: SimWarehouseDomain) -> None:
         ln = domain.layout.layout_network
         nodes = list(ln.graph.nodes) if hasattr(ln, "graph") else []
+        locations = getattr(domain.storage, "locations", None) or []
         self.rec = {
             "layout": {
                 "nodes": [_pos(n) for n in nodes if isinstance(n, tuple)],
                 "start": _pos(ln.start_node) if ln.start_node is not None else None,
+                "locations": sorted({(float(l.x), float(l.y)) for l in locations}),
             },
+            "n_pickers": len(domain.resources.resources),
             "orders": [],
             "decisions": [],
             "tours": [],
             "moves": [],
             "picks": [],
             "pipelines": [],
+            "dock": [],
+            "dock_capacity": None,
+            "trucks": [],
         }
+        self._dock_level = None
 
     def on_event(self, event: Event, sim: SimulationEngine) -> None:
         st = sim.state
@@ -64,24 +74,35 @@ class TraceLogger(EventLogger):
             tour = st.tour_manager.get_tour(event.tour_id)
             self.rec["tours"].append({
                 "id": event.tour_id,
+                "picker": int(tour.assigned_resource),
                 "start": t,
                 "orders": [int(o) for o in tour.order_numbers],
                 "route": [_pos(n.position) + [1 if n.node_type.name == "PICK" else 0]
                           for n in tour.annotated_route],
             })
-            self.rec["moves"].append([t, *_pos(tour.annotated_route[0].position)])
+            self.rec["moves"].append([t, *_pos(tour.annotated_route[0].position), int(tour.assigned_resource)])
         elif isinstance(event, NodeArrival):
             tour = st.tour_manager.get_tour(event.tour_id)
             res = st.resource_manager.get_resource(tour.assigned_resource)
-            self.rec["moves"].append([t, *_pos(res.current_location.position)])
+            self.rec["moves"].append([t, *_pos(res.current_location.position), int(res.id)])
         elif isinstance(event, PickComplete):
             tour = st.tour_manager.get_tour(event.tour_id)
             res = st.resource_manager.get_resource(tour.assigned_resource)
-            self.rec["picks"].append([float(event.pick_start), t, *_pos(res.current_location.position)])
+            self.rec["picks"].append([float(event.pick_start), t, *_pos(res.current_location.position), int(res.id)])
+        elif isinstance(event, TruckDeparture):
+            self.rec["trucks"].append(t)
         elif isinstance(event, TourEnd):
             for tr in self.rec["tours"]:
                 if tr["id"] == event.tour_id:
                     tr["end"] = t
+
+        dock = getattr(st, "dock_manager", None)
+        if dock is not None:
+            self.rec["dock_capacity"] = getattr(dock, "K_dock", None)
+            level = int(dock.n_staged_pallets)
+            if level != self._dock_level:
+                self.rec["dock"].append([t, level])
+                self._dock_level = level
 
         if event.__class__ in sim.triggers_map:
             problem = sim.triggers_map[event.__class__]

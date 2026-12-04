@@ -38,6 +38,10 @@ instances_base: ${data_dir}/
 cache_base: ${instances_base}/caches
 verbose: True
 
+trace:
+  enabled: false
+  out_file: ${experiment.output_dir}/trace.json
+
 viz:
   launch: true
   port: 8050
