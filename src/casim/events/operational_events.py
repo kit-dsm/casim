@@ -283,14 +283,12 @@ class PickerTourQuery(Event):
                 #     print(f"Next tour in queue is {peek_next_tour_id} with start time {peek_next_tour.start_time}")
                 return [PickerTourQuery(self.time, self.picker_id)]
                 # return [PickerIdle(state.current_time, picker.id)]
-            start_time = state.current_time
+            setup = picker.tour_setup_time or 0.0
+            start_time = state.current_time + setup
             if next_tour.start_time is not None:
-                start_time = max(next_tour.start_time, self.time)
-                # The tour is scheduled -> we use the start time of the tour
-                # Otherwise we greedily start the tour right away
+                # The scheduler's start time already includes the setup time
+                start_time = max(next_tour.start_time, self.time + setup)
             next_tour.status = TourStates.PENDING
-            if picker.tour_setup_time:
-                start_time += picker.tour_setup_time
             return [TourStart(start_time, next_tour_id)]
         else:
             # Nothing to do right now, picker is idle
