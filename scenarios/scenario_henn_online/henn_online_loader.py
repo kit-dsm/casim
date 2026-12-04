@@ -23,8 +23,13 @@ class HennOnlineLoader(DataLoader):
             instances_dir: Directory containing instance files
             cache_dir: Optional directory for caching parsed domains
             mirror_top_depot: If True, convert top-depot instances to bottom-depot via mirroring
+
+        The data card may set ``source.max_orders`` to keep only the first N orders
+        of an instance, together with their arrival times.
         """
         super().__init__(instances_dir)
+        source = cfg.get("data_card", {}).get("source", {}) if cfg is not None else {}
+        self.max_orders = source.get("max_orders", None)
         self.cache_dir = Path(cache_dir) if cache_dir else None
         self.mirror_top_depot = mirror_top_depot
 
@@ -47,7 +52,7 @@ class HennOnlineLoader(DataLoader):
         if not filepath.is_absolute():
             filepath = self.data_dir / filepath
         if use_cache and self.cache_dir:
-            cache_path = self.cache_dir / f"{filepath.stem}_domain.pkl"
+            cache_path = self.cache_dir / f"{self._cache_stem(filepath)}_domain.pkl"
             self.cache_path = cache_path
             if cache_path.exists():
                 from ware_ops_algos.utils.io_helpers import load_pickle
@@ -60,10 +65,15 @@ class HennOnlineLoader(DataLoader):
         # Save cache
         if use_cache and self.cache_dir:
             from ware_ops_algos.utils.io_helpers import dump_pickle
-            cache_path = self.cache_dir / f"{filepath.stem}_domain.pkl"
+            cache_path = self.cache_dir / f"{self._cache_stem(filepath)}_domain.pkl"
             dump_pickle(str(cache_path), domain)
 
         return domain
+
+    def _cache_stem(self, filepath: Path) -> str:
+        if self.max_orders is None:
+            return filepath.stem
+        return f"{filepath.stem}_first{int(self.max_orders)}"
 
     def _parse(self, filepath: str, filepath_arrival_times: str) -> dict[str, Any]:
         """
@@ -153,6 +163,10 @@ class HennOnlineLoader(DataLoader):
         if current_order:
             order_entries.append(current_order)
 
+        if self.max_orders is not None:
+            order_entries = order_entries[:int(self.max_orders)]
+            order_arrival_times = {i: t for i, t in order_arrival_times.items() if i < int(self.max_orders)}
+
         return {
             "header": header,
             "articles": articles,
@@ -171,7 +185,7 @@ class HennOnlineLoader(DataLoader):
         Returns:
             BaseWarehouseDomain instance
         """
-        from ware_ops_algos.generators import ShelfStorageGraphGenerator
+        from ware_ops_algos.domain_models.layout.graph_generators import ShelfStorageGraphGenerator
 
         header = parsed["header"]
         order_arrival_times = parsed["order_arrival_times"]

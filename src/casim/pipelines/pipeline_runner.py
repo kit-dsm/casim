@@ -117,7 +117,7 @@ class CoSySolver:
     @staticmethod
     def _load_solutions(problem_class: str) -> dict:
         suffix = {
-            "OBRSP": "sequencing_sol.pkl",
+            "OBRSP": "scheduling_sol.pkl",
             "ORSP": "scheduling_sol.pkl",
             "RORSP": "scheduling_sol.pkl",
             "OBP": "batching_sol.pkl",

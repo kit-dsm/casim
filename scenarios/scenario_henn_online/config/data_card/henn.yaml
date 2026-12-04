@@ -5,6 +5,7 @@ objective: makespan
 source:
   data_loader: HennOnlineLoader
   filepath: "72s-100-75-0.txt"
+  max_orders: null  # keep only the first N orders of the instance
 
 
 layout:

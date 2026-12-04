@@ -1,14 +1,14 @@
 defaults:
   - _self_
   - data_card: henn
-  - scenario: scenario_henn_order_window_waiting # scenario_henn_waiting scenario_henn_order_window_waiting
+  - engines: scenario_henn_order_window_waiting # scenario_henn_waiting scenario_henn_order_window
   - cosy_repo: baseline_waiting_henn
   - optional sweep: None # waiting_strategy_sweep
 
 hydra:
   sweep:
     dir: outputs/multirun/
-    subdir: ${data_card.source.filepath}/${hydra:runtime.choices.scenario}
+    subdir: ${data_card.source.filepath}/${hydra:runtime.choices.engines}
   job:
     config:
       override_dirname:
@@ -35,6 +35,10 @@ data_dir: ${project_root}/data
 instances_base: ${data_dir}/
 cache_base: ${instances_base}/caches
 verbose: True
+
+trace:
+  enabled: False
+  out_file: ${experiment.output_dir}/trace.json
 
 viz:
   launch: False

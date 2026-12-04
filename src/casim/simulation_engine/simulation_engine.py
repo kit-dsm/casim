@@ -39,6 +39,8 @@ class SimulationEngine:
         self.loader_kwargs = loader_kwargs
         self.event_loggers = event_loggers or []
         self._initial_domain = None
+        self.max_flushes = 100
+        self._n_flushes = 0
         if data_loader:
             self.data_loader = data_loader
 
@@ -49,6 +51,7 @@ class SimulationEngine:
     def reset(self, hooks: list[Callable[['SimulationEngine', SimWarehouseDomain], None]] = ()):
         domain = self.load_data()
         self._initial_domain = domain
+        self._n_flushes = 0
         self.state = State(
             layout=domain.layout,
             articles=domain.articles,
@@ -102,7 +105,13 @@ class SimulationEngine:
 
             if not self.events and self.state.order_manager.get_order_buffer():
                 self.state.done_flag = True
-                # self.add_event(FlushRemainingOrders(self.state.current_time))
+                # Orders are still buffered but nothing else will happen: if the
+                # scenario registers FlushRemainingOrders as a trigger, raise it so
+                # the remaining orders are planned instead of silently dropped.
+                if (FlushRemainingOrders in self.triggers_map
+                        and self._n_flushes < self.max_flushes):
+                    self._n_flushes += 1
+                    self.add_event(FlushRemainingOrders(self.state.current_time))
 
         logger.info("Simulation complete")
         if hasattr(self, "_pbar"):

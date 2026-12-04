@@ -84,7 +84,7 @@ class HennWaitingAdapter(StateAdapter):
 
         orders = []
         for j in solution.jobs:
-            for o_id in j.route.batch.order_numbers:
+            for o_id in j.job.route.batch.order_numbers:
                 orders.append(input_orders[o_id])
             state.add_sequencing_to_planning_state(j)
         state.order_manager.clear_order_buffer(orders)
@@ -141,7 +141,7 @@ class OrderWindowAdapter(StateAdapter):
 
         orders = []
         for j in solution.jobs:
-            for o_id in j.route.batch.order_numbers:
+            for o_id in j.job.route.batch.order_numbers:
                 orders.append(input_orders[o_id])
             state.add_sequencing_to_planning_state(j)
         state.order_manager.clear_order_buffer(orders)

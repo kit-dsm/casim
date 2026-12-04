@@ -22,8 +22,8 @@ TAXONOMY = {
        "variables": ["batching", "routing"]
     },
     "OBRSP": {
-       "variables": ["item_assignment", "batching", "routing", "sequencing"],
-        "endpoint": "ResultAggregationSequencing"
+       "variables": ["item_assignment", "batching", "routing", "scheduling"],
+        "endpoint": "ResultAggregationScheduling"
     },
     "ORSP": {
         "variables": ["routing", "scheduling"],
