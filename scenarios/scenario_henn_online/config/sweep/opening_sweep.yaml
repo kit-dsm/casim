@@ -1,0 +1,15 @@
+# @package _global_
+# The four runs of the WSC 2026 opening animation:
+#   python experiment_henn.py +sweep=opening_sweep
+# then render them with scripts/make_opening_animation.py.
+hydra:
+  mode: MULTIRUN
+  sweep:
+    dir: outputs/opening
+    subdir: ${hydra:runtime.choices.opening}
+  sweeper:
+    params:
+      +opening: baseline, wait5, return, portfolio
+      data_card.source.filepath: 31s-40-60-0.txt
+      data_card.source.max_orders: 20
+      trace.enabled: true

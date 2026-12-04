@@ -1,0 +1,11 @@
+# @package _global_
+# Start with the first order: plan as soon as one order waits, S-Shape routing.
+engines:
+  simulation_engine:
+    problems:
+      OBRSP:
+        conditions:
+          - _target_: casim.simulation_engine.conditions.NbrPickersCondition
+            threshold: 1
+          - _target_: casim.simulation_engine.conditions.NbrOrdersCondition
+            threshold: 1

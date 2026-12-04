@@ -1,0 +1,13 @@
+# @package _global_
+# Return routing: same timing as the baseline, Return instead of S-Shape.
+defaults:
+  - override /cosy_repo: henn_return
+engines:
+  simulation_engine:
+    problems:
+      OBRSP:
+        conditions:
+          - _target_: casim.simulation_engine.conditions.NbrPickersCondition
+            threshold: 1
+          - _target_: casim.simulation_engine.conditions.NbrOrdersCondition
+            threshold: 1

@@ -11,6 +11,7 @@ from casim.simulation_engine.simulation_engine import SimulationEngine
 from casim.viz.app import launch
 from scenarios.experiment_commons import setup_scenario, setup_decision_engine, load_and_flatten_data_card
 from casim.io_helpers import dump_pickle
+from casim.viz.trace import TraceLogger
 
 logging.basicConfig(
     level=logging.DEBUG,
@@ -41,6 +42,10 @@ def main(cfg: DictConfig):
     datacard = load_and_flatten_data_card(cfg.data_card)
 
     sim = setup_scenario(cfg)
+    trace = None
+    if cfg.get("trace") and cfg.trace.enabled:
+        trace = TraceLogger(cfg.trace.out_file)
+        sim.event_loggers.append(trace)
     decision_engine = setup_decision_engine(cfg, datacard)
 
     sim.reset(hooks=[add_orders_hook,
@@ -62,7 +67,11 @@ def main(cfg: DictConfig):
                 pct = 100 * count / dt.num_decisions
                 print(f"{pipeline} {count:} {pct}%")
             break
+        n_before = decision_engine.decision_tracker.num_decisions
         events_to_add, solution = decision_engine.on_trigger(state_snapshot)
+        if trace is not None and decision_engine.decision_tracker.num_decisions > n_before:
+            trace.record_pipeline(sim.state.current_time,
+                                  decision_engine.decision_tracker.decisions[-1][2])
         sim.step(events_to_add, state_snapshot.problem_class, solution)
     if cfg.viz.launch:
         from casim.viz.gantt_chart import gantt_chart

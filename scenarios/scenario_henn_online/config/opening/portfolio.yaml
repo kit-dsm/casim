@@ -1,0 +1,13 @@
+# @package _global_
+# Best routing per decision: S-Shape, Return, Largest Gap and Midpoint are composed and ranked at every decision.
+defaults:
+  - override /cosy_repo: henn_portfolio
+engines:
+  simulation_engine:
+    problems:
+      OBRSP:
+        conditions:
+          - _target_: casim.simulation_engine.conditions.NbrPickersCondition
+            threshold: 1
+          - _target_: casim.simulation_engine.conditions.NbrOrdersCondition
+            threshold: 1

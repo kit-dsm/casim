@@ -86,12 +86,23 @@ The baseline Henn repository uses the following components:
 ```yaml
 components:
   - casim.pipelines.problem_based_template.InstanceLoader
+  - casim.pipelines.problem_based_template.OrdersProvider
   - casim.pipelines.subproblems.item_assingment.GreedyIA
   - casim.pipelines.subproblems.batching.FiFo
-  - casim.pipelines.subproblems.picker_routing.SShapeHenn
-  - casim.pipelines.subproblems.sequencing.SPTSequencing
-  - casim.pipelines.problem_based_template.ResultAggregationSequencing
+  - casim.pipelines.subproblems.picker_routing.SShape
+  - casim.pipelines.subproblems.scheduling.SPTScheduler
+  - casim.pipelines.problem_based_template.ResultAggregationScheduling
 ```
+
+With the current `ware_ops_algos` (tested with commit `8405404`), `OBRSP` ends in a
+scheduling step: the library no longer provides `SPTSequencer`, so `SPTSequencing`
+cannot be used. `henn_return.yaml` replaces S-Shape by Return, and `henn_portfolio.yaml`
+lists S-Shape, Return, Largest Gap and Midpoint, so that one pipeline per routing
+heuristic is composed and ranked at every decision.
+
+Open issue: `scenario_henn_waiting` needs `SShapeHenn` for the service times of the
+`HennWaiting` policy. In the scheduling pipeline `SShapeHenn` currently returns no
+rankable solution, so this scenario does not run yet.
 
 `SShapeHenn` implements the Henn-specific routing component. Besides routing each candidate batch, it computes the service-time values required by the Henn time-window strategy:
 
@@ -121,6 +132,36 @@ The figure below shows the final makespan across instances.
 ![scatter final makespan](./scripts/plots/waiting_strategy/scaling_makespan_orders.png)
 
 *Figure 1: Final makespan across instances under the two time-window strategies.*
+
+## Opening animation (WSC 2026 talk)
+
+The four runs shown at the start of the WSC 2026 talk are defined in `config/opening/`
+and run on the first 20 orders of instance `31s-40-60-0`:
+
+| Setup | Change to the baseline |
+|---|---|
+| `baseline` | plan as soon as one order waits, S-Shape routing |
+| `wait5` | `NbrOrdersCondition` threshold 5 |
+| `return` | Return instead of S-Shape (`cosy_repo: henn_return`) |
+| `portfolio` | S-Shape, Return, Largest Gap, Midpoint, ranked per decision (`cosy_repo: henn_portfolio`) |
+
+```bash
+cd scenarios/scenario_henn_online
+python experiment_henn.py sweep=opening_sweep          # writes outputs/opening/<setup>/trace.json
+python scripts/make_opening_animation.py \
+    --run outputs/opening/baseline "Start with the first order" \
+    --run outputs/opening/wait5 "Wait for five orders" \
+    --run outputs/opening/return "Return routing" \
+    --run outputs/opening/portfolio "Best routing per decision" \
+    --speed 160 --out outputs/opening/opening_four.mp4
+python scripts/make_opening_animation.py --run outputs/opening/baseline "" \
+    --speed 110 --panel-size 8.8 6.8 --out outputs/opening/opening_single.mp4
+```
+
+`data_card.source.max_orders` keeps only the first N orders of an instance and their
+arrival times. The traces are written by `casim.viz.trace.TraceLogger`, which is enabled
+with `trace.enabled=true`. Expected end times: baseline 2:27 h, wait5 2:20 h,
+return 2:35 h, portfolio 2:14 h.
 
 ## Data sources
 
