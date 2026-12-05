@@ -32,8 +32,8 @@ simulation_engine:
         - _target_: casim.simulation_engine.conditions.NbrBatchesCondition
           threshold: 1
 #        - _target_: casim.simulation_engine.conditions.BreakCondition
-#        - _target_: casim.simulation_engine.conditions.DockCapacityCondition
-#          threshold: 98
+        - _target_: casim.simulation_engine.conditions.DockCapacityCondition
+          threshold: 98
 
     OBP:
       state_adapter:

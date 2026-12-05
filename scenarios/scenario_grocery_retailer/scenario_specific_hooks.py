@@ -31,7 +31,8 @@ def picker_arrival_hook(sim,
             min_order_date = o.order_date
     for resource in domain.resources.resources:
         sim.add_event(PickerArrival(time=SHIFT_START_SEC,
-                                    picker_id=resource.id))
+                                    picker_id=resource.id,
+                                    picker_available=True))
 
 
 def add_orders_hook(sim,
@@ -98,7 +99,7 @@ def make_picker_arrival_hook(n_days: int):
         for day in range(n_days):
             t = day * DAY_SEC + SHIFT_START_SEC
             for resource in domain.resources.resources:
-                sim.add_event(PickerArrival(time=t, picker_id=resource.id))
+                sim.add_event(PickerArrival(time=t, picker_id=resource.id, picker_available=True))
     return hook
 
 
