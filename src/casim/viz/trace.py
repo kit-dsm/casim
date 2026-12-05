@@ -2,7 +2,8 @@
 
 The trace holds what is needed to redraw a run: the layout nodes and storage
 locations, order arrivals, every trigger with the result of its conditions,
-the tours with their picker and annotated route, the picker positions at
+the tours with their picker, annotated route and the graph path of legs that
+skip nodes, the picker positions at
 node arrivals, the picks and, if the state has a dock manager, the dock level
 and the truck departures.
 ``scenarios/scenario_henn_online/scripts/make_opening_animation.py`` renders
@@ -35,6 +36,39 @@ def _pos(p) -> list[float]:
     return [float(v) for v in p]
 
 
+def _legs(ln, route: list) -> list:
+    """Graph path of each leg between consecutive route nodes that are not adjacent.
+
+    The simulation charges the graph distance between consecutive route nodes, but a
+    route may skip the nodes in between (e.g. an aisle change). Each leg is returned as
+    ``[[x, y, d], ...]`` from the predecessor matrix of the layout network, with ``d``
+    the graph distance walked from the leg's first node.
+    """
+    if ln.predecessor_matrix is None or not ln.node_list:
+        return []
+    idx = {n: i for i, n in enumerate(ln.node_list)}
+    legs = []
+    for a, b in zip(route, route[1:]):
+        if a == b or a not in idx or b not in idx:
+            continue
+        ia, ib = idx[a], idx[b]
+        path = [ib]
+        while path[-1] != ia:
+            path.append(int(ln.predecessor_matrix[ia, path[-1]]))
+            if path[-1] < 0:
+                break
+        if path[-1] != ia or len(path) <= 2:
+            continue
+        nodes = [ln.node_list[i] for i in reversed(path)]
+        d, leg = 0.0, []
+        for k, n in enumerate(nodes):
+            if k:
+                d += float(ln.distance_matrix.at[nodes[k - 1], n])
+            leg.append(_pos(n) + [d])
+        legs.append(leg)
+    return legs
+
+
 class TraceLogger(EventLogger):
     """Event logger that writes one JSON trace per run to ``out_file``."""
 
@@ -44,6 +78,7 @@ class TraceLogger(EventLogger):
 
     def on_reset(self, sim: SimulationEngine, domain: SimWarehouseDomain) -> None:
         ln = domain.layout.layout_network
+        self._layout_network = ln
         nodes = list(ln.graph.nodes) if hasattr(ln, "graph") else []
         locations = getattr(domain.storage, "locations", None) or []
         self.rec = {
@@ -79,6 +114,7 @@ class TraceLogger(EventLogger):
                 "orders": [int(o) for o in tour.order_numbers],
                 "route": [_pos(n.position) + [1 if n.node_type.name == "PICK" else 0]
                           for n in tour.annotated_route],
+                "legs": _legs(self._layout_network, [tuple(n.position) for n in tour.annotated_route]),
             })
             self.rec["moves"].append([t, *_pos(tour.annotated_route[0].position), int(tour.assigned_resource)])
         elif isinstance(event, NodeArrival):

@@ -2,10 +2,11 @@
 
 Each panel replays one run from the JSON trace written by
 ``casim.viz.trace.TraceLogger``: the racks (from the storage locations),
-orders waiting at the depot, the decision points (green ring: conditions
-hold, grey ring: trigger rejected), every picker on its tour with the
-remaining items, and, if the trace has one, the dock level. All panels
-share one simulation clock, so runs can be compared side by side.
+orders waiting at the depot, every picker on its tour with the remaining
+items (pickers walk the graph paths of the layout), a decision strip under
+the warehouse (grey dots: order arrivals, green ticks: accepted decisions)
+and, if the trace has one, the dock level. All panels share one simulation
+clock, so runs can be compared side by side.
 
 Reproduce the WSC 2026 opening (run from scenarios/scenario_henn_online):
 
@@ -91,9 +92,11 @@ class Run:
             picks = [p for p in picks_by_picker.get(pid, []) if s <= p[0] <= e]
             keys = [(m[0], m[1], m[2]) for m in moves_by_picker.get(pid, []) if s <= m[0] <= e]
             keys += [(p[0], p[2], p[3]) for p in picks] + [(p[1], p[2], p[3]) for p in picks]
-            keys.sort()
+            keys.sort(key=lambda k: k[0])  # by time only: arrivals at one time (zero-length edges) keep their order
+            # graph paths of legs whose route nodes are not adjacent (older traces have none)
+            legs = {(tuple(lg[0][:2]), tuple(lg[-1][:2])): [tuple(p) for p in lg] for lg in tr.get("legs", [])}
             self.tours.append({"picker": pid, "start": s, "end": e, "n": len(tr["orders"]),
-                               "keys": keys, "times": [k[0] for k in keys],
+                               "keys": keys, "times": [k[0] for k in keys], "legs": legs,
                                "picks": [(p[0], p[1], p[2], p[3]) for p in picks]})
         self.finish = max(t["end"] for t in self.tours)
         self.first_start = min(t["start"] for t in self.tours)
@@ -146,7 +149,39 @@ class Run:
             return tr["keys"][-1][1:]
         (t0, x0, y0), (t1, x1, y1) = tr["keys"][i - 1], tr["keys"][i]
         f = (t - t0) / max(t1 - t0, 1e-9)
+        leg = tr["legs"].get(((x0, y0), (x1, y1)))
+        if leg:
+            return _along(leg, f)
         return x0 + (x1 - x0) * f, y0 + (y1 - y0) * f
+
+    @staticmethod
+    def remaining_path(tr, t: float) -> list[tuple[float, float]]:
+        """The picker's position at t and the points it still walks through, along the legs."""
+        keys = tr["keys"]
+        pts = [Run.position(tr, t)]
+        for i in range(bisect.bisect_right(tr["times"], t), len(keys)):
+            kt, kx, ky = keys[i]
+            if i > 0:
+                pt, px, py = keys[i - 1]
+                leg = tr["legs"].get(((px, py), (kx, ky)))
+                if leg:  # skip the part of the leg already walked
+                    walked = leg[-1][2] * min(max((t - pt) / max(kt - pt, 1e-9), 0.0), 1.0)
+                    pts += [(lx, ly) for lx, ly, d in leg[1:-1] if d > walked]
+            pts.append((kx, ky))
+        return pts
+
+
+def _along(leg: list[tuple[float, float, float]], f: float) -> tuple[float, float]:
+    """Point at fraction f of the leg's graph distance (a zero-length edge is passed at once)."""
+    total = leg[-1][2]
+    if total <= 0:
+        return leg[-1][:2]
+    target = f * total
+    ds = [p[2] for p in leg]
+    j = min(max(bisect.bisect_right(ds, target), 1), len(leg) - 1)
+    (xa, ya, da), (xb, yb, db) = leg[j - 1], leg[j]
+    g = 0.0 if db <= da else (target - da) / (db - da)
+    return xa + (xb - xa) * g, ya + (yb - ya) * g
 
 
 def draw_panel(ax, run: Run, t: float, title: str, speed: float, setup_time: float,
@@ -171,9 +206,9 @@ def draw_panel(ax, run: Run, t: float, title: str, speed: float, setup_time: flo
         x, y = Run.position(tour, t)
         pickers.append((x, y))
         if few:
-            future = [(kx, ky) for kt, kx, ky in tour["keys"] if kt > t]
-            if future:
-                xs, ys = zip(*([(x, y)] + future))
+            path = Run.remaining_path(tour, t)
+            if len(path) > 1:
+                xs, ys = zip(*path)
                 ax.plot(xs, ys, color=PICKER, lw=1.5, ls=(0, (2, 3)), alpha=0.7, zorder=2)
         for ps, pe, px_, py_ in tour["picks"]:
             if t < ps:
