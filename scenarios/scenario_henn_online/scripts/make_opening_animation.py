@@ -307,6 +307,9 @@ def main():
     ap.add_argument("--speed", type=float, default=160.0, help="simulated seconds per video second")
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--hold", type=float, default=6.0, help="seconds to hold the last frame")
+    ap.add_argument("--hold-at", type=float, default=None,
+                    help="simulated time of the held last frame (seconds, not before the last tour ends); "
+                         "default: --speed seconds after the last tour, when its decision rings have faded")
     ap.add_argument("--panel-size", nargs=2, type=float, default=(4.4, 6.2), metavar=("W", "H"),
                     help="size of one panel in inches (100 dpi)")
     ap.add_argument("--pick-time", type=float, default=10.0, help="time per pick of the instance [s]")
@@ -326,6 +329,9 @@ def main():
     t0 = 0.0 if args.t0 is None else (min(r.first_start for r in runs) - 600 if args.t0 < 0 else args.t0)
     n_frames = int((t_end - t0) / args.speed * args.fps) + 1
     n_hold = int(args.hold * args.fps)
+    t_hold = t_end + args.speed if args.hold_at is None else args.hold_at
+    if t_hold < t_end:
+        ap.error(f"--hold-at {args.hold_at:.0f} is before the last tour ends ({t_end:.0f})")
 
     sns.set_theme(style="white", context="paper")
     w, h = args.panel_size
@@ -343,8 +349,7 @@ def main():
             draw_panel(ax, run, t, title, args.speed, args.setup_time, args.clock, compact=args.compact)
 
     def frame(i):
-        # the held last frame shows the state shortly after the end, when decision rings have faded
-        draw(t_end + args.speed if i >= n_frames - 1 else t0 + i / args.fps * args.speed)
+        draw(t_hold if i >= n_frames - 1 else t0 + i / args.fps * args.speed)
         return []
 
     out = Path(args.out)
