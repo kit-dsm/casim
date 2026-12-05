@@ -49,6 +49,16 @@ MUTED = "0.45"
 RACK = "0.84"
 REJECT = "0.65"
 
+# --compact layout, in pixels (at dpi 100)
+COMPACT_PAD_BELOW_DEPOT = 26  # room below the depot for the decision rings
+COMPACT_MIN_DEPOT = 10        # minimum height of the depot and waiting-order marks
+COMPACT_RING_SCALE = 0.5      # decision rings at half size
+COMPACT_ROW1 = 6              # footer row 1 (clock, dock), top edge below the axes
+COMPACT_BAR = 22              # dock bar, bottom edge below the axes
+COMPACT_BAR_HEIGHT = 13
+COMPACT_ROW2 = 30             # footer row 2 (orders, pickers), top edge below the axes
+COMPACT_FOOTER = 56           # figure margin below the axes: row 2 plus its text height and a gap
+
 
 def hhmm(seconds: float, clock: bool = False) -> str:
     if clock:
@@ -155,19 +165,18 @@ def draw_panel(ax, run: Run, t: float, title: str, speed: float, setup_time: flo
     ax.clear()
     ax.set_xlim(*run.xlim)
     ax.set_ylim(*run.ylim)
-    a, c = run.aisle, run.cell
-    ring = 1.0
+    a = run.aisle
+    dh, ring = run.cell, 1.0  # height unit of the marks at the depot, scale of the decision rings
     if compact:
         # Small panels: keep room below the depot for the decision rings, draw the depot and
         # the waiting orders at least a few pixels high (a layout whose depot lies far from
         # the racks has a tiny cell spacing on screen), and use smaller rings.
-        fig = ax.figure
-        ax_h = ax.get_position().height * fig.get_figheight() * fig.dpi
+        ax_h = _axes_height_px(ax)
         y0, y1 = run.ylim
-        y0 = y1 - (y1 - y0) * ax_h / (ax_h - 26)
+        y0 = y1 - (y1 - y0) * ax_h / (ax_h - COMPACT_PAD_BELOW_DEPOT)
         ax.set_ylim(y0, y1)
-        c = max(c, 10 * (y1 - y0) / ax_h)
-        ring = 0.5
+        dh = max(dh, COMPACT_MIN_DEPOT * (y1 - y0) / ax_h)
+        ring = COMPACT_RING_SCALE
     ax.axis("off")
     if title:
         ax.set_title(title, fontsize=13 if compact else 17, color=TEXT, loc="left", pad=8)
@@ -175,7 +184,7 @@ def draw_panel(ax, run: Run, t: float, title: str, speed: float, setup_time: flo
     ax.add_collection(PatchCollection([Rectangle((x, y), w, h) for x, y, w, h in run.racks],
                                       facecolor=RACK, edgecolor="none"))
     dx, dy = run.depot
-    ax.add_patch(Rectangle((dx - 1.25 * a, dy - 0.55 * c), 1.5 * a, 0.5 * c, color=TEXT, lw=0))
+    ax.add_patch(Rectangle((dx - 1.25 * a, dy - 0.55 * dh), 1.5 * a, 0.5 * dh, color=TEXT, lw=0))
     few = run.n_pickers <= 4
 
     active = run.active(t)
@@ -207,17 +216,14 @@ def draw_panel(ax, run: Run, t: float, title: str, speed: float, setup_time: flo
     if run.n_pickers == 1 and not active:
         nxt = next((tr for tr in run.tours if tr["start"] > t), None)
         preparing = nxt is not None and nxt["start"] - t <= setup_time
-        ax.scatter([dx], [dy + 0.35 * c], s=150, facecolors="white",
+        ax.scatter([dx], [dy + 0.35 * dh], s=150, facecolors="white",
                    edgecolors=[PICKER] if preparing else TEXT, lw=3, zorder=4)
 
-    # decision points at the depot, each shown for 0.6 s of video; once all tours are done,
-    # rejected triggers (e.g. pickers arriving after the last order) are not drawn
+    # decision points at the depot, each shown for 0.6 s of video
     for td, ok in run.decisions:
-        if not ok and t >= run.finish:
-            continue
         f = (t - td) / (0.6 * speed)
         if 0 <= f < 1:
-            ax.scatter([dx], [dy + 0.35 * c], s=(300 + 1600 * f) * ring, facecolors="none",
+            ax.scatter([dx], [dy + 0.35 * dh], s=(300 + 1600 * f) * ring, facecolors="none",
                        edgecolors=[PICKER if ok else REJECT], lw=2.5, alpha=1 - f, zorder=5)
 
     arrived = bisect.bisect_right(run.arrivals, t)
@@ -225,7 +231,7 @@ def draw_panel(ax, run: Run, t: float, title: str, speed: float, setup_time: flo
     done = sum(tr["n"] for tr in run.tours if tr["end"] <= t)
     waiting = max(0, arrived - started)
     for i in range(min(waiting, max_waiting_shown)):
-        ax.add_patch(Rectangle((dx + (0.6 + i * 0.66) * a, dy - 0.55 * c), 0.46 * a, 0.9 * c, color=TEXT, lw=0))
+        ax.add_patch(Rectangle((dx + (0.6 + i * 0.66) * a, dy - 0.55 * dh), 0.46 * a, 0.9 * dh, color=TEXT, lw=0))
 
     if compact:
         _compact_footer(ax, run, t, done, waiting, len(active), clock)
@@ -252,37 +258,41 @@ def draw_panel(ax, run: Run, t: float, title: str, speed: float, setup_time: flo
                                fc=ITEM if level >= run.dock_capacity else TEXT, lw=0))
 
 
+def _axes_height_px(ax) -> float:
+    fig = ax.figure
+    return ax.get_position().height * fig.get_figheight() * fig.dpi
+
+
 def _compact_footer(ax, run: Run, t: float, done: int, waiting: int, n_active: int, clock: bool):
     """Footer for small panels (e.g. 560 x 520 px on a slide), placed in pixels below the axes.
 
     Row 1: the time (or "all done at") on the left and, if the trace has a dock, the dock
     level with a bar on the right. Row 2: orders done and pickers on a tour.
     """
-    fig = ax.figure
-    ax_h = ax.get_position().height * fig.get_figheight() * fig.dpi
+    ax_h = _axes_height_px(ax)
 
     def below(px: float) -> float:  # pixels below the axes, in axes fraction
         return -px / ax_h
 
     if t >= run.finish:
         label = f"all done at {hhmm(run.finish, True)}" if clock else f"all done after {hhmm(run.finish)}"
-        ax.text(0.0, below(6), label, transform=ax.transAxes, fontsize=13, color=PICKER,
+        ax.text(0.0, below(COMPACT_ROW1), label, transform=ax.transAxes, fontsize=13, color=PICKER,
                 fontweight="bold", va="top")
     else:
-        ax.text(0.0, below(6), hhmm(t, clock) if clock else f"time {hhmm(t)}", transform=ax.transAxes,
-                fontsize=13, color=TEXT, fontweight="bold", va="top")
+        ax.text(0.0, below(COMPACT_ROW1), hhmm(t, clock) if clock else f"time {hhmm(t)}",
+                transform=ax.transAxes, fontsize=13, color=TEXT, fontweight="bold", va="top")
 
     line = f"{done} / {run.n_orders} orders done"
     line += f", {n_active} of {run.n_pickers} pickers on a tour" if run.n_pickers > 1 else f", {waiting} waiting"
-    ax.text(0.0, below(30), line, transform=ax.transAxes, fontsize=10.5, color=MUTED, va="top")
+    ax.text(0.0, below(COMPACT_ROW2), line, transform=ax.transAxes, fontsize=10.5, color=MUTED, va="top")
 
     if run.dock_capacity:
         level = run.dock_level(t)
         frac = min(level / run.dock_capacity, 1.0)
         full = level >= run.dock_capacity
-        ax.text(0.60, below(6), f"dock {level} / {run.dock_capacity}", transform=ax.transAxes,
+        ax.text(0.60, below(COMPACT_ROW1), f"dock {level} / {run.dock_capacity}", transform=ax.transAxes,
                 fontsize=11, color=ITEM if full else TEXT, va="top", ha="right")
-        y0, bh = below(22), 13 / ax_h
+        y0, bh = below(COMPACT_BAR), COMPACT_BAR_HEIGHT / ax_h
         ax.add_patch(Rectangle((0.62, y0), 0.36, bh, transform=ax.transAxes, clip_on=False,
                                fc="white", ec=TEXT, lw=1.0))
         ax.add_patch(Rectangle((0.62, y0), 0.36 * frac, bh, transform=ax.transAxes, clip_on=False,
@@ -306,7 +316,6 @@ def main():
     ap.add_argument("--clock", action="store_true", help="show the time of day instead of elapsed time")
     ap.add_argument("--compact", action="store_true",
                     help="small panels (e.g. 5.6 x 5.2 in for a slide): smaller fonts, two-row footer")
-    ap.add_argument("--crf", type=int, default=20, help="x264 quality (higher: smaller file)")
     ap.add_argument("--still", type=float, default=None,
                     help="instead of a video, write a PNG of this simulated time (seconds)")
     args = ap.parse_args()
@@ -323,9 +332,9 @@ def main():
     fig, axes = plt.subplots(1, len(runs), figsize=(w * len(runs), h), dpi=100, squeeze=False)
     axes = axes[0]
     if args.compact:
-        # the footer needs about 50 px below the axes, whatever the panel height
+        # fixed room in pixels for the footer, whatever the panel height
         fig.subplots_adjust(left=0.02, right=0.98, top=0.93 if any(titles) else 0.99,
-                            bottom=56 / (h * 100), wspace=0.08)
+                            bottom=COMPACT_FOOTER / (h * 100), wspace=0.08)
     else:
         fig.subplots_adjust(left=0.01, right=0.99, top=0.92 if any(titles) else 0.98, bottom=0.17, wspace=0.08)
 
@@ -346,7 +355,7 @@ def main():
         return
     anim = FuncAnimation(fig, frame, frames=n_frames + n_hold, blit=False)
     writer = FFMpegWriter(fps=args.fps, codec="libx264",
-                          extra_args=["-preset", "veryfast", "-crf", str(args.crf), "-pix_fmt", "yuv420p"])
+                          extra_args=["-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"])
     anim.save(str(out), writer=writer, dpi=100)
     for run, title in zip(runs, titles):
         print(f"{title or 'run'}: all done after {hhmm(run.finish)} "
