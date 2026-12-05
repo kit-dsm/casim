@@ -59,7 +59,7 @@ def main(cfg: DictConfig):
         events_to_add, solution = decision_engine.on_trigger(state_snapshot)
         if trace is not None and decision_engine.decision_tracker.num_decisions > n_before:
             trace.record_pipeline(sim.state.current_time,
-                                  decision_engine.decision_tracker.decisions[-1][2])
+                                  decision_engine.decision_tracker.decisions[-1][2], solution)
         sim.step(events_to_add, state_snapshot.problem_class, solution)
 
     if cfg.viz.launch:

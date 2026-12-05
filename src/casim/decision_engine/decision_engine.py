@@ -15,6 +15,17 @@ from casim.trackers import DecisionTracker
 logger = logging.getLogger(__name__)
 
 
+def solution_order_ids(solution: AlgorithmSolution) -> list:
+    """Order numbers covered by a routing, scheduling or batching solution."""
+    if isinstance(solution, CombinedRoutingSolution):
+        return [o for r in solution.routes for o in r.batch.order_numbers]
+    if isinstance(solution, SchedulingSolution):
+        return [o for j in solution.jobs for o in j.job.route.batch.order_numbers]
+    if isinstance(solution, BatchingSolution):
+        return [o_id for b in solution.batches for o_id in b.order_numbers]
+    raise ValueError(type(solution))
+
+
 class DecisionEngine:
     def __init__(self,
                  solver_map: dict[str, CoSySolver],
@@ -55,15 +66,7 @@ class DecisionEngine:
         return None
 
     def on_solution(self, best_solution: AlgorithmSolution, solver_name, objective_value, objective, problem, elapsed):
-        if isinstance(best_solution, CombinedRoutingSolution):
-            order_ids = [o for r in best_solution.routes for o in r.batch.order_numbers]
-        elif isinstance(best_solution, SchedulingSolution):
-            order_ids = [o for j in best_solution.jobs for o in j.job.route.batch.order_numbers]
-        elif isinstance(best_solution, BatchingSolution):
-            order_ids = [o_id for b in best_solution.batches for o_id in b.order_numbers]
-        else:
-            raise ValueError(type(best_solution))
-
+        order_ids = solution_order_ids(best_solution)
         self.decision_tracker.on_decision(
             problem_class=problem,
             input_ids=len(order_ids),

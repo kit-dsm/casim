@@ -153,9 +153,17 @@ class TraceLogger(EventLogger):
                 "waiting": len(st.order_manager.get_order_buffer()),
             })
 
-    def record_pipeline(self, time: float, pipeline: str) -> None:
-        """Called by the experiment loop after each solved decision."""
-        self.rec["pipelines"].append([float(time), str(pipeline)])
+    def record_pipeline(self, time: float, pipeline: str, solution=None) -> None:
+        """Called by the experiment loop after each solved decision.
+
+        With the committed ``solution``, the entry also lists its order numbers, which
+        links each tour to the pipeline that released it.
+        """
+        entry = [float(time), str(pipeline)]
+        if solution is not None:
+            from casim.decision_engine.decision_engine import solution_order_ids
+            entry.append([int(o) for o in solution_order_ids(solution)])
+        self.rec["pipelines"].append(entry)
 
     def on_done(self, sim: SimulationEngine) -> None:
         self.out_file.parent.mkdir(parents=True, exist_ok=True)

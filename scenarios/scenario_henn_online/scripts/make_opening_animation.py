@@ -3,7 +3,9 @@
 Each panel replays one run from the JSON trace written by
 ``casim.viz.trace.TraceLogger``: the racks (from the storage locations),
 orders waiting at the depot, every picker on its tour with the remaining
-items (pickers walk the graph paths of the layout), a decision strip under
+items (pickers walk the graph paths of the layout; if the tours of a run come
+from different pipelines, e.g. a routing portfolio, each tour is coloured by
+the part of its pipeline name that differs, with a legend), a decision strip under
 the warehouse (grey dots: order arrivals, green ticks: accepted decisions)
 and, if the trace has one, the dock level. All panels share one simulation
 clock, so runs can be compared side by side.
@@ -29,6 +31,7 @@ from __future__ import annotations
 import argparse
 import bisect
 import json
+import re
 import statistics
 from pathlib import Path
 
@@ -39,6 +42,7 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from matplotlib.animation import FFMpegWriter, FuncAnimation
 from matplotlib.collections import PatchCollection
+from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 
 # colours of the talk slides
@@ -48,6 +52,9 @@ TEXT = "#002D4C"
 MUTED = "#4C6375"
 RACK = "#E1E7EB"
 LIGHT = "#A8B9C4"    # order arrivals on the decision strip
+# tour colours when tours come from different pipelines (largest group first)
+GROUP_COLORS = [PICKER, "#4664AA", "#A3107C", "#23A1E0"]
+DISPLAY_NAMES = {"SShape": "S-Shape"}
 
 
 def hhmm(seconds: float, clock: bool = False) -> str:
@@ -55,6 +62,25 @@ def hhmm(seconds: float, clock: bool = False) -> str:
         seconds %= 86400
         return f"{int(seconds // 3600):02d}:{int(seconds % 3600 // 60):02d}"
     return f"{int(seconds // 3600)}:{int(seconds % 3600 // 60):02d} h"
+
+
+def _pipeline_labels(names: set[str]) -> dict[str, str]:
+    """Short label per pipeline name: the name parts that differ between the pipelines.
+
+    E.g. ``EDDScheduler_InstanceLoader_OrdersProvider_SShape_<hash>_scheduling_sol`` and
+    the same with ``NearestNeighbour`` give "S-Shape" and "Nearest Neighbour". With one
+    pipeline there is nothing to tell apart and no label.
+    """
+    if len(names) <= 1:
+        return {}
+    parts = {n: n.split("_") for n in names}
+    common = set.intersection(*(set(p) for p in parts.values()))
+
+    def label(tokens):
+        keep = [t for t in tokens if t not in common and not re.fullmatch(r"[0-9a-f]{8,}", t)]
+        return " + ".join(DISPLAY_NAMES.get(t, re.sub(r"(?<=[a-z])(?=[A-Z])", " ", t)) for t in keep)
+
+    return {n: label(p) for n, p in parts.items()}
 
 
 def _spacing(values: list[float], default: float = 1.0) -> float:
@@ -85,6 +111,12 @@ class Run:
         for p in rec["picks"]:
             picks_by_picker.setdefault(int(p[4]) if len(p) > 4 else 0, []).append(p)
 
+        # pipeline of the last decision that committed each order (traces that list the orders)
+        order_pipeline = {}
+        for entry in sorted(rec.get("pipelines", []), key=lambda en: en[0]):
+            for o in (entry[2] if len(entry) > 2 else []):
+                order_pipeline[o] = entry[1]
+
         self.tours = []
         for tr in sorted(rec["tours"], key=lambda r: r["start"]):
             pid = int(tr.get("picker", 0))
@@ -97,9 +129,30 @@ class Run:
             legs = {(tuple(lg[0][:2]), tuple(lg[-1][:2])): [tuple(p) for p in lg] for lg in tr.get("legs", [])}
             self.tours.append({"picker": pid, "start": s, "end": e, "n": len(tr["orders"]),
                                "keys": keys, "times": [k[0] for k in keys], "legs": legs,
-                               "picks": [(p[0], p[1], p[2], p[3]) for p in picks]})
+                               "picks": [(p[0], p[1], p[2], p[3]) for p in picks],
+                               "pipeline": next((order_pipeline[o] for o in tr["orders"] if o in order_pipeline), None)})
+        self._colour_by_pipeline()
         self.finish = max(t["end"] for t in self.tours)
         self.first_start = min(t["start"] for t in self.tours)
+
+    def _colour_by_pipeline(self) -> None:
+        """One colour per pipeline label (e.g. the routing policy), largest group first.
+
+        ``self.groups`` lists (label, colour, number of tours); it is empty, and every tour
+        has the picker colour, when all tours come from one pipeline or the trace does not
+        link tours to pipelines.
+        """
+        labels = _pipeline_labels({tr["pipeline"] for tr in self.tours if tr["pipeline"]})
+        counts: dict[str, int] = {}
+        for tr in self.tours:
+            lab = labels.get(tr["pipeline"])
+            if lab:
+                counts[lab] = counts.get(lab, 0) + 1
+        order = sorted(counts, key=lambda lab: -counts[lab])
+        colour = {lab: GROUP_COLORS[i % len(GROUP_COLORS)] for i, lab in enumerate(order)}
+        self.groups = [(lab, colour[lab], counts[lab]) for lab in order]
+        for tr in self.tours:
+            tr["color"] = colour.get(labels.get(tr["pipeline"]), PICKER)
 
     def _layout(self, layout: dict) -> None:
         """Racks on both sides of every aisle, one rack per block.
@@ -201,15 +254,16 @@ def draw_panel(ax, run: Run, t: float, title: str, speed: float, setup_time: flo
     few = run.n_pickers <= 4
 
     active = run.active(t)
-    todo, pickers, picking = [], [], []
+    todo, pickers, colors, picking = [], [], [], []
     for tour in active:
         x, y = Run.position(tour, t)
         pickers.append((x, y))
+        colors.append(tour["color"])
         if few:
             path = Run.remaining_path(tour, t)
             if len(path) > 1:
                 xs, ys = zip(*path)
-                ax.plot(xs, ys, color=PICKER, lw=1.5, ls=(0, (2, 3)), alpha=0.7, zorder=2)
+                ax.plot(xs, ys, color=tour["color"], lw=1.5, ls=(0, (2, 3)), alpha=0.7, zorder=2)
         for ps, pe, px_, py_ in tour["picks"]:
             if t < ps:
                 todo.append((px_, py_))
@@ -218,7 +272,9 @@ def draw_panel(ax, run: Run, t: float, title: str, speed: float, setup_time: flo
     if todo:
         ax.scatter(*zip(*todo), s=40 if few else 12, color=ITEM, lw=0, zorder=3)
     if pickers:
-        ax.scatter(*zip(*pickers), s=150 if few else 60, color=PICKER, lw=0, zorder=4)
+        ax.scatter(*zip(*pickers), s=150 if few else 60, color=colors, lw=0, zorder=4)
+    if run.groups:
+        _group_legend(ax, run, dy, 10 if compact else 13)
     if picking and few:
         ax.scatter(*zip(*picking), s=330, facecolors="none", edgecolors=TEXT, lw=2, zorder=4)
     if run.n_pickers == 1 and not active:
@@ -274,6 +330,16 @@ def draw_panel(ax, run: Run, t: float, title: str, speed: float, setup_time: flo
                                fc="white", ec=TEXT, lw=1.2))
         ax.add_patch(Rectangle((0.64, by), 0.34 * frac, 0.035, transform=ax.transAxes, clip_on=False,
                                fc=PICKER if level >= run.dock_capacity else TEXT, lw=0))
+
+
+def _group_legend(ax, run: Run, dy: float, fontsize: float):
+    """Tour colours with their pipeline label, right-aligned between the racks and the depot."""
+    handles = [Line2D([], [], ls="", marker="o", markersize=fontsize * 0.6, color=c, label=lab)
+               for lab, c, _ in run.groups]
+    y = (min(r[1] for r in run.racks) + dy) / 2
+    ax.legend(handles=handles, loc="center right", bbox_to_anchor=(run.xlim[1], y), bbox_transform=ax.transData,
+              ncol=len(handles), frameon=False, fontsize=fontsize, handletextpad=0.2, columnspacing=1.0,
+              borderaxespad=0, labelcolor=TEXT)
 
 
 def main():
