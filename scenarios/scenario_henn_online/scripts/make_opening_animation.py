@@ -232,11 +232,12 @@ def draw_panel(ax, run: Run, t: float, title: str, speed: float, setup_time: flo
     if run.dock_capacity:
         level = run.dock_level(t)
         frac = min(level / run.dock_capacity, 1.0)
-        ax.text(0.62, -0.14, f"dock {level} / {run.dock_capacity}", transform=ax.transAxes,
+        ty, by = (-0.075, -0.125) if compact else (-0.14, -0.185)   # in compact mode next to the clock
+        ax.text(0.62, ty, f"dock {level} / {run.dock_capacity}", transform=ax.transAxes,
                 fontsize=14, color=TEXT, va="top", ha="right")
-        ax.add_patch(Rectangle((0.64, -0.185), 0.34, 0.035, transform=ax.transAxes, clip_on=False,
+        ax.add_patch(Rectangle((0.64, by), 0.34, 0.035, transform=ax.transAxes, clip_on=False,
                                fc="white", ec=TEXT, lw=1.2))
-        ax.add_patch(Rectangle((0.64, -0.185), 0.34 * frac, 0.035, transform=ax.transAxes, clip_on=False,
+        ax.add_patch(Rectangle((0.64, by), 0.34 * frac, 0.035, transform=ax.transAxes, clip_on=False,
                                fc=PICKER if level >= run.dock_capacity else TEXT, lw=0))
 
 
