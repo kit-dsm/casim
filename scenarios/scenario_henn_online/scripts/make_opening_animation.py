@@ -40,13 +40,13 @@ from matplotlib.animation import FFMpegWriter, FuncAnimation
 from matplotlib.collections import PatchCollection
 from matplotlib.patches import Rectangle
 
-PAL = sns.color_palette("colorblind")
-PICKER = PAL[2]
-ITEM = PAL[1]
-TEXT = "0.15"
-MUTED = "0.45"
-RACK = "0.84"
-REJECT = "0.65"
+# colours of the talk slides
+PICKER = "#009682"   # pickers, accepted decisions, end time
+ITEM = "#002D4C"     # open pick locations
+TEXT = "#002D4C"
+MUTED = "#4C6375"
+RACK = "#E1E7EB"
+LIGHT = "#A8B9C4"    # order arrivals on the decision strip
 
 
 def hhmm(seconds: float, clock: bool = False) -> str:
@@ -174,17 +174,12 @@ def draw_panel(ax, run: Run, t: float, title: str, speed: float, setup_time: flo
             future = [(kx, ky) for kt, kx, ky in tour["keys"] if kt > t]
             if future:
                 xs, ys = zip(*([(x, y)] + future))
-                ax.plot(xs, ys, color=PICKER, lw=2, ls=(0, (3, 3)), zorder=2)
+                ax.plot(xs, ys, color=PICKER, lw=1.5, ls=(0, (2, 3)), alpha=0.7, zorder=2)
         for ps, pe, px_, py_ in tour["picks"]:
             if t < ps:
                 todo.append((px_, py_))
             elif ps <= t <= pe:
                 picking.append((x, y))
-            fade = pe - ps + 4 * run.pick_time
-            if few and ps <= t < ps + fade:
-                f = (t - ps) / fade
-                ax.scatter([px_], [py_], s=60 + 500 * f, facecolors="none", edgecolors=[ITEM],
-                           lw=2, alpha=1 - f, zorder=3)
     if todo:
         ax.scatter(*zip(*todo), s=40 if few else 12, color=ITEM, lw=0, zorder=3)
     if pickers:
@@ -197,12 +192,19 @@ def draw_panel(ax, run: Run, t: float, title: str, speed: float, setup_time: flo
         ax.scatter([dx], [dy + 0.35 * c], s=150, facecolors="white",
                    edgecolors=[PICKER] if preparing else TEXT, lw=3, zorder=4)
 
-    # decision points at the depot, each shown for 0.6 s of video
+    # decision strip under the warehouse, as on the slides: order arrivals and accepted decisions so far
+    span = max(run.t1 - run.t0, 1.0)
+    xf = lambda tt: min(max((tt - run.t0) / span, 0.0), 1.0)
+    ys = -0.035
+    kw = dict(transform=ax.transAxes, clip_on=False)
+    ax.plot([0, 1], [ys, ys], color=RACK, lw=2.5, solid_capstyle="butt", **kw)
+    ax.plot([0, xf(t)], [ys, ys], color=TEXT, lw=1.5, solid_capstyle="butt", **kw)
+    arr = [xf(ta) for ta in run.arrivals if ta <= t]
+    if arr:
+        ax.scatter(arr, [ys] * len(arr), s=30 if few else 8, color=LIGHT, edgecolors="white", linewidths=0.8, zorder=5, **kw)
     for td, ok in run.decisions:
-        f = (t - td) / (0.6 * speed)
-        if 0 <= f < 1:
-            ax.scatter([dx], [dy + 0.35 * c], s=300 + 1600 * f, facecolors="none",
-                       edgecolors=[PICKER if ok else REJECT], lw=2.5, alpha=1 - f, zorder=5)
+        if ok and td <= t:
+            ax.plot([xf(td)] * 2, [ys - 0.018, ys + 0.018], color=PICKER, lw=2 if few else 1, **kw)
 
     arrived = bisect.bisect_right(run.arrivals, t)
     started = sum(tr["n"] for tr in run.tours if tr["start"] <= t)
@@ -214,28 +216,28 @@ def draw_panel(ax, run: Run, t: float, title: str, speed: float, setup_time: flo
     if compact:  # only the clock, large; the end time stays once the run is done
         done_txt = t >= run.finish
         label = hhmm(run.finish, clock) if done_txt else hhmm(t, clock)
-        ax.text(0.0, -0.04, label, transform=ax.transAxes, fontsize=24,
-                color=PICKER if done_txt else MUTED, fontweight="bold" if done_txt else "normal", va="top")
+        ax.text(0.0, -0.075, label, transform=ax.transAxes, fontsize=24,
+                color=PICKER if done_txt else TEXT, fontweight="bold" if done_txt else "normal", va="top")
     else:
         line = f"{done} / {run.n_orders} orders done, {waiting} waiting"
         if run.n_pickers > 1:
             line += f", {len(active)} of {run.n_pickers} pickers on a tour"
-        ax.text(0.0, -0.05, line, transform=ax.transAxes, fontsize=14, color=TEXT, va="top")
+        ax.text(0.0, -0.075, line, transform=ax.transAxes, fontsize=14, color=MUTED, va="top")
         if t >= run.finish:
             label = f"all done at {hhmm(run.finish, True)}" if clock else f"all done after {hhmm(run.finish)}"
-            ax.text(0.0, -0.12, label, transform=ax.transAxes, fontsize=15, color=PICKER, fontweight="bold", va="top")
+            ax.text(0.0, -0.14, label, transform=ax.transAxes, fontsize=15, color=PICKER, fontweight="bold", va="top")
         else:
-            ax.text(0.0, -0.12, f"time {hhmm(t, clock)}", transform=ax.transAxes, fontsize=14, color=MUTED, va="top")
+            ax.text(0.0, -0.14, hhmm(t, clock), transform=ax.transAxes, fontsize=15, color=TEXT, va="top")
 
     if run.dock_capacity:
         level = run.dock_level(t)
         frac = min(level / run.dock_capacity, 1.0)
-        ax.text(0.62, -0.12, f"dock {level} / {run.dock_capacity}", transform=ax.transAxes,
+        ax.text(0.62, -0.14, f"dock {level} / {run.dock_capacity}", transform=ax.transAxes,
                 fontsize=14, color=TEXT, va="top", ha="right")
-        ax.add_patch(Rectangle((0.64, -0.165), 0.34, 0.035, transform=ax.transAxes, clip_on=False,
+        ax.add_patch(Rectangle((0.64, -0.185), 0.34, 0.035, transform=ax.transAxes, clip_on=False,
                                fc="white", ec=TEXT, lw=1.2))
-        ax.add_patch(Rectangle((0.64, -0.165), 0.34 * frac, 0.035, transform=ax.transAxes, clip_on=False,
-                               fc=ITEM if level >= run.dock_capacity else TEXT, lw=0))
+        ax.add_patch(Rectangle((0.64, -0.185), 0.34 * frac, 0.035, transform=ax.transAxes, clip_on=False,
+                               fc=PICKER if level >= run.dock_capacity else TEXT, lw=0))
 
 
 def main():
@@ -254,6 +256,7 @@ def main():
                     help="simulated time of the first frame (default 0); -1 starts 10 min before the first tour")
     ap.add_argument("--clock", action="store_true", help="show the time of day instead of elapsed time")
     ap.add_argument("--compact", action="store_true", help="only a large clock under each panel, for small panels")
+    ap.add_argument("--font", nargs="*", default=[], help="font files (.ttf) to register; the first one is used")
     ap.add_argument("--still", type=float, default=None,
                     help="instead of a video, write a PNG of this simulated time (seconds)")
     args = ap.parse_args()
@@ -266,11 +269,18 @@ def main():
     n_hold = int(args.hold * args.fps)
 
     sns.set_theme(style="white", context="paper")
+    if args.font:
+        from matplotlib import font_manager
+        for f in args.font:
+            font_manager.fontManager.addfont(f)
+        plt.rcParams["font.family"] = font_manager.FontProperties(fname=args.font[0]).get_name()
+    for r in runs:
+        r.t0, r.t1 = t0, t_end
     w, h = args.panel_size
     fig, axes = plt.subplots(1, len(runs), figsize=(w * len(runs), h), dpi=100, squeeze=False)
     axes = axes[0]
     fig.subplots_adjust(left=0.01, right=0.99, top=0.92 if any(titles) else 0.98,
-                        bottom=0.11 if args.compact else 0.17, wspace=0.08)
+                        bottom=0.15 if args.compact else 0.22, wspace=0.08)
 
     def frame(i):
         # the held last frame shows the state shortly after the end, when decision rings have faded
