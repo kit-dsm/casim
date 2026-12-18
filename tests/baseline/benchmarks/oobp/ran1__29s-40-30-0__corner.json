@@ -1,0 +1,367 @@
+{
+  "instance": "29s-40-30-0",
+  "stratum": "ran1",
+  "depot": "corner",
+  "command": ".venv\\Scripts\\python.exe -m casim run scenarios\\oobp source.filepath=ran1/29s-40-30-0.txt source.depot=corner --audit",
+  "kpis": {
+    "makespan": 30125.936999999998,
+    "mean_order_completion_time": 12210.664125,
+    "num_tours": 30,
+    "num_orders_completed": 40,
+    "avg_tour_makespan": 820.4166666666665,
+    "avg_batch_size": 1.3333333333333333,
+    "orders_per_hour": 4.7799343137443335,
+    "tours_per_hour": 3.58495073530825,
+    "distance_by_picker": {
+      "0": 14930.0
+    },
+    "idle_time_by_picker": {
+      "0": 0.0
+    },
+    "busy_time_by_picker": {
+      "0": 30012.5
+    },
+    "absent_time_by_picker": {
+      "0": 113.437
+    },
+    "total_distance": 14930.0,
+    "total_delayed": 0,
+    "dock_utilization": {
+      "758.437": 1,
+      "1495.937": 2,
+      "2563.437": 3,
+      "3478.437": 4,
+      "4588.437": 5,
+      "5513.437": 6,
+      "6310.937": 7,
+      "7343.437": 8,
+      "8393.437": 9,
+      "9493.437": 10,
+      "10558.437": 11,
+      "11523.437": 12,
+      "12560.937": 13,
+      "13660.937": 14,
+      "14750.937": 15,
+      "15910.937": 16,
+      "16885.936999999998": 17,
+      "17850.936999999998": 18,
+      "18728.436999999998": 19,
+      "19748.436999999998": 20,
+      "20845.936999999998": 21,
+      "21810.936999999998": 22,
+      "22883.436999999998": 23,
+      "23805.936999999998": 24,
+      "24815.936999999998": 25,
+      "25865.936999999998": 26,
+      "26930.936999999998": 27,
+      "28060.936999999998": 28,
+      "29210.936999999998": 29,
+      "30125.936999999998": 30
+    },
+    "total_tour_times": 24612.499999999996,
+    "picks_per_hour": 71.10152291694696,
+    "total_processing_time": 24612.499999999996
+  },
+  "decisions": {
+    "OBRSP": 70
+  },
+  "casim_commit": "02353cb8ee90b14129580981691dfb6c394bbc0e",
+  "ware_ops_algos_commit": "c7950f4b15b53788e68f954ce594ce2e3dd88297",
+  "committed_tours": [
+    {
+      "tour_id": 1,
+      "picker_id": 0,
+      "order_ids": [
+        0
+      ],
+      "start": 113.437,
+      "end": 758.437
+    },
+    {
+      "tour_id": 2,
+      "picker_id": 0,
+      "order_ids": [
+        1,
+        2
+      ],
+      "start": 758.437,
+      "end": 1495.937
+    },
+    {
+      "tour_id": 3,
+      "picker_id": 0,
+      "order_ids": [
+        3
+      ],
+      "start": 1495.937,
+      "end": 2563.437
+    },
+    {
+      "tour_id": 4,
+      "picker_id": 0,
+      "order_ids": [
+        4
+      ],
+      "start": 2563.437,
+      "end": 3478.437
+    },
+    {
+      "tour_id": 5,
+      "picker_id": 0,
+      "order_ids": [
+        5
+      ],
+      "start": 3478.437,
+      "end": 4588.437
+    },
+    {
+      "tour_id": 6,
+      "picker_id": 0,
+      "order_ids": [
+        6
+      ],
+      "start": 4588.437,
+      "end": 5513.437
+    },
+    {
+      "tour_id": 7,
+      "picker_id": 0,
+      "order_ids": [
+        7
+      ],
+      "start": 5513.437,
+      "end": 6310.937
+    },
+    {
+      "tour_id": 8,
+      "picker_id": 0,
+      "order_ids": [
+        8
+      ],
+      "start": 6310.937,
+      "end": 7343.437
+    },
+    {
+      "tour_id": 9,
+      "picker_id": 0,
+      "order_ids": [
+        9
+      ],
+      "start": 7343.437,
+      "end": 8393.437
+    },
+    {
+      "tour_id": 10,
+      "picker_id": 0,
+      "order_ids": [
+        10
+      ],
+      "start": 8393.437,
+      "end": 9493.437
+    },
+    {
+      "tour_id": 11,
+      "picker_id": 0,
+      "order_ids": [
+        11
+      ],
+      "start": 9493.437,
+      "end": 10558.437
+    },
+    {
+      "tour_id": 12,
+      "picker_id": 0,
+      "order_ids": [
+        12
+      ],
+      "start": 10558.437,
+      "end": 11523.437
+    },
+    {
+      "tour_id": 13,
+      "picker_id": 0,
+      "order_ids": [
+        13
+      ],
+      "start": 11523.437,
+      "end": 12560.937
+    },
+    {
+      "tour_id": 14,
+      "picker_id": 0,
+      "order_ids": [
+        14,
+        15
+      ],
+      "start": 12560.937,
+      "end": 13660.937
+    },
+    {
+      "tour_id": 15,
+      "picker_id": 0,
+      "order_ids": [
+        16
+      ],
+      "start": 13660.937,
+      "end": 14750.937
+    },
+    {
+      "tour_id": 16,
+      "picker_id": 0,
+      "order_ids": [
+        17,
+        18,
+        19
+      ],
+      "start": 14750.937,
+      "end": 15910.937
+    },
+    {
+      "tour_id": 17,
+      "picker_id": 0,
+      "order_ids": [
+        20
+      ],
+      "start": 15910.937,
+      "end": 16885.936999999998
+    },
+    {
+      "tour_id": 18,
+      "picker_id": 0,
+      "order_ids": [
+        21
+      ],
+      "start": 16885.936999999998,
+      "end": 17850.936999999998
+    },
+    {
+      "tour_id": 19,
+      "picker_id": 0,
+      "order_ids": [
+        22
+      ],
+      "start": 17850.936999999998,
+      "end": 18728.436999999998
+    },
+    {
+      "tour_id": 20,
+      "picker_id": 0,
+      "order_ids": [
+        23
+      ],
+      "start": 18728.436999999998,
+      "end": 19748.436999999998
+    },
+    {
+      "tour_id": 21,
+      "picker_id": 0,
+      "order_ids": [
+        24,
+        25
+      ],
+      "start": 19748.436999999998,
+      "end": 20845.936999999998
+    },
+    {
+      "tour_id": 22,
+      "picker_id": 0,
+      "order_ids": [
+        26,
+        27
+      ],
+      "start": 20845.936999999998,
+      "end": 21810.936999999998
+    },
+    {
+      "tour_id": 23,
+      "picker_id": 0,
+      "order_ids": [
+        28,
+        29
+      ],
+      "start": 21810.936999999998,
+      "end": 22883.436999999998
+    },
+    {
+      "tour_id": 24,
+      "picker_id": 0,
+      "order_ids": [
+        30
+      ],
+      "start": 22883.436999999998,
+      "end": 23805.936999999998
+    },
+    {
+      "tour_id": 25,
+      "picker_id": 0,
+      "order_ids": [
+        31
+      ],
+      "start": 23805.936999999998,
+      "end": 24815.936999999998
+    },
+    {
+      "tour_id": 26,
+      "picker_id": 0,
+      "order_ids": [
+        32
+      ],
+      "start": 24815.936999999998,
+      "end": 25865.936999999998
+    },
+    {
+      "tour_id": 27,
+      "picker_id": 0,
+      "order_ids": [
+        33,
+        34
+      ],
+      "start": 25865.936999999998,
+      "end": 26930.936999999998
+    },
+    {
+      "tour_id": 28,
+      "picker_id": 0,
+      "order_ids": [
+        35,
+        36
+      ],
+      "start": 26930.936999999998,
+      "end": 28060.936999999998
+    },
+    {
+      "tour_id": 29,
+      "picker_id": 0,
+      "order_ids": [
+        37,
+        38
+      ],
+      "start": 28060.936999999998,
+      "end": 29210.936999999998
+    },
+    {
+      "tour_id": 30,
+      "picker_id": 0,
+      "order_ids": [
+        39
+      ],
+      "start": 29210.936999999998,
+      "end": 30125.936999999998
+    }
+  ],
+  "trace_digest": "3ace9bb63cd265828b0f0ea76ce046429aee706e9ed27f623c303765e83aa7d7",
+  "event_count": 27069,
+  "violations": {
+    "check_plan": {},
+    "check_progress": {},
+    "check_resources": {}
+  },
+  "first_violations": {
+    "check_plan": {},
+    "check_progress": {},
+    "check_resources": {}
+  },
+  "kpi_differences": {},
+  "status": "consistent",
+  "open_orders": {}
+}

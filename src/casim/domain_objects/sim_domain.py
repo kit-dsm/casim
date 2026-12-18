@@ -1,40 +1,61 @@
-from dataclasses import dataclass, field
+"""Simulator-owned decision bookkeeping and domain snapshot types."""
 
-from ware_ops_algos.algorithms import BatchObject
-from ware_ops_algos.domain_models import Resources, StorageLocations, LayoutData, Articles, \
-    OrdersDomain, WarehouseInfo, Resource, BaseWarehouseDomain
+from dataclasses import dataclass
+from enum import Enum
 
-from casim.domain_objects.tour_model import TourPlanningState
+from ware_ops_algos.domain_models.base_domain import BaseWarehouseDomain
+from casim.planning.models import PlanView
+
+from casim.domain_objects.process_truth import ProcessTruth
 
 
-@dataclass(kw_only=True)
-class DynamicInfo(WarehouseInfo):
-    time: float | None = None
-    congestion_rate: dict[str, float] = field(default_factory=dict)
-    active_tours: list[TourPlanningState] = field(default_factory=list)
-    current_picker: Resource | None = None
-    buffered_batches: list[BatchObject] = field(default_factory=list)
-    done: bool = False
-    is_break: bool = False
-    n_staged_pallets: int = 0
+class ReconsiderReason(str, Enum):
+    WAIT = "wait"
+    COMMITMENT_WINDOW = "commitment_window"
+    PERIODIC = "periodic"
+
+
+@dataclass(frozen=True)
+class DecisionContext:
+    decision: str
+    cause: tuple[str, ...]
+    reconsider: tuple[ReconsiderReason, ...]
+    input_closed: bool
+    solve: bool
+
+
+@dataclass(frozen=True)
+class DecisionMemory:
+    last_information_version: int = 0
+    current_information_version: int = 0
+    waiting: bool = False
+    reconsider_at: float | None = None
+
+
+@dataclass(frozen=True)
+class DynamicInfo:
+    context: DecisionContext
+    plan: PlanView
+    memory: DecisionMemory
 
 
 class SimWarehouseDomain(BaseWarehouseDomain):
-    def __init__(self,
-                 problem_class: str,
-                 objective: str,
-                 layout: LayoutData,
-                 articles: Articles,
-                 orders: OrdersDomain,
-                 resources: Resources,
-                 storage: StorageLocations,
-                 dynamic_warehouse_info: DynamicInfo):
-        super().__init__(problem_class,
-                         objective,
-                         layout,
-                         articles,
-                         orders,
-                         resources,
-                         storage)
+    def __init__(self, *args, dynamic_warehouse_info: DynamicInfo,
+                 truth: ProcessTruth | None = None, **kwargs):
+        super().__init__(*args, **kwargs)
         self.dynamic_warehouse_info = dynamic_warehouse_info
+        # Realized process times of the run (W_0 from the source); a decision
+        # snapshot never carries them.
+        self.truth = truth
 
+
+def initial_dynamic_info(time: float = 0.0) -> DynamicInfo:
+    """Initial empty decision data for a scenario loader."""
+    return DynamicInfo(
+        context=DecisionContext(
+            decision="", cause=(), reconsider=(),
+            input_closed=False, solve=True,
+        ),
+        plan=PlanView(time=time),
+        memory=DecisionMemory(),
+    )

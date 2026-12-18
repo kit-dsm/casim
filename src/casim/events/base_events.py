@@ -1,10 +1,19 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from casim.domain_objects.tour_model import TourPlanningState
-from casim.state import State
+
+if TYPE_CHECKING:
+    from casim.state import State
 
 
 class Event:
     event_counter = 0
     priority_score = 1  # Default priority for operational events
+    # False for events that cannot change a resource's derived state (busy,
+    # reserved, idle, off shift); the engine logs resource states after the others.
+    changes_resources = True
 
     def __init__(self, time: float):
         self.time = time
@@ -36,6 +45,9 @@ class Event:
         # assert self.time >= state.current_time, f"{self.time}, {state.current_time}, {self}"
         #     state.current_time = self.time
         return []
+
+    def is_stale(self, state: 'State') -> bool:
+        return False
 
 
 class ProcessEvent(Event):

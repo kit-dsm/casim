@@ -1,0 +1,19 @@
+# Part III readiness forecast, step 1: the runs to forecast from. Each case of
+# sweep departure with a request, under EDD pull (edd_F0: EDD pull's orders and
+# tours, with a decision at the request), saves a checkpoint at the request
+# (checkpoint.at, simulated seconds from Saturday 00:00) and runs on to Thursday
+# 15:30: its orders give the realized readiness, the label. The planner's
+# belief (week.json) is set so that a run continued from the checkpoint can
+# redraw the future from it (sweep forecast_rollouts).
+# Thursday 08:30 = 462600, 09:30 = 466200, 10:30 = 469800; 15:30 = 487800.
+case:
+  realistic: {variants: scenario2, checkpoint.at: 466200}
+  full: {variants: scenario2_full, checkpoint.at: 466200}
+  realistic_0830: {variants: scenario2, source.disruptions.scenario2.at: "2026-04-16 08:30", checkpoint.at: 462600}
+  full_0830: {variants: scenario2_full, source.disruptions.scenario2.at: "2026-04-16 08:30", checkpoint.at: 462600}
+  realistic_1030: {variants: scenario2, source.disruptions.scenario2.at: "2026-04-16 10:30", checkpoint.at: 469800}
+  full_1030: {variants: scenario2_full, source.disruptions.scenario2.at: "2026-04-16 10:30", checkpoint.at: 469800}
+decisions: edd_F0
+source.times.belief: non_picking/week.json
+until: 487800
+source.times.seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]

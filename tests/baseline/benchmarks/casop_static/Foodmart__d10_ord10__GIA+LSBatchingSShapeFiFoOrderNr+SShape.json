@@ -1,0 +1,85 @@
+{
+  "instance_set": "Foodmart",
+  "instance": "d10_ord10",
+  "pipeline": "GIA+LSBatchingSShapeFiFoOrderNr+SShape",
+  "command": ".venv\\Scripts\\python.exe -m casim run scenarios\\casop_static data_card=foodmart source.instance_set=FoodmartData source.instance='instances_d10_ord10_MAL' cosy_repo='GIA+LSBatchingSShapeFiFoOrderNr+SShape' --audit",
+  "casim_commit": "02353cb8ee90b14129580981691dfb6c394bbc0e",
+  "ware_ops_algos_commit": "c7950f4b15b53788e68f954ce594ce2e3dd88297",
+  "kpis": {
+    "makespan": 725.1800000000001,
+    "mean_order_completion_time": 520.826,
+    "num_tours": 2,
+    "num_orders_completed": 10,
+    "avg_tour_makespan": 362.59000000000003,
+    "avg_batch_size": 5.0,
+    "orders_per_hour": 49.64284729308585,
+    "tours_per_hour": 9.928569458617169,
+    "distance_by_picker": {
+      "0": 725.1800000000001
+    },
+    "idle_time_by_picker": {
+      "0": 0.0
+    },
+    "busy_time_by_picker": {
+      "0": 725.1800000000001
+    },
+    "absent_time_by_picker": {
+      "0": 0.0
+    },
+    "total_distance": 725.1800000000001,
+    "total_delayed": 0,
+    "dock_utilization": {
+      "384.59000000000003": 1,
+      "725.1800000000001": 2
+    },
+    "total_tour_times": 725.1800000000001,
+    "picks_per_hour": 665.2141537273503,
+    "total_processing_time": 725.1800000000001
+  },
+  "decisions": {
+    "OBRSP": 1
+  },
+  "committed_tours": [
+    {
+      "tour_id": 1,
+      "picker_id": 0,
+      "order_ids": [
+        1,
+        2,
+        4,
+        5,
+        6,
+        9
+      ],
+      "start": 0.0,
+      "end": 384.59000000000003
+    },
+    {
+      "tour_id": 2,
+      "picker_id": 0,
+      "order_ids": [
+        8,
+        10,
+        3,
+        7
+      ],
+      "start": 384.59000000000003,
+      "end": 725.1800000000001
+    }
+  ],
+  "trace_digest": "aa21beacb61568d3bb7f22ed40a1a3f4df7a676af2f5e113ce6bb4d1dfd92f1b",
+  "event_count": 892,
+  "violations": {
+    "check_plan": {},
+    "check_progress": {},
+    "check_resources": {}
+  },
+  "first_violations": {
+    "check_plan": {},
+    "check_progress": {},
+    "check_resources": {}
+  },
+  "kpi_differences": {},
+  "status": "consistent",
+  "open_orders": {}
+}

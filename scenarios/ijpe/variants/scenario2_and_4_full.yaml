@@ -1,0 +1,12 @@
+# @package _global_
+# Scenarios 2 and 4 combined at the full warehouse volume.
+defaults:
+  - scenario2_and_4
+  - _self_
+
+source:
+  disruptions:
+    scenario4:
+      orders: {list: S4_full}
+    scenario2:
+      orders: {list: S2_full}

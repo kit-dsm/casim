@@ -1,0 +1,35 @@
+[
+  {
+    "name": "ijpe__default",
+    "scenario": "ijpe",
+    "command": "python -m casim run scenarios\\ijpe",
+    "check_command": "python -m casim check scenarios\\ijpe --json",
+    "check_exit": 0,
+    "check_output": "ok",
+    "run_exit": 0,
+    "run_output": "ok",
+    "status": "consistent"
+  },
+  {
+    "name": "ijpe__scenario2",
+    "scenario": "ijpe",
+    "command": "python -m casim run scenarios\\ijpe variants=scenario2",
+    "check_command": "python -m casim check scenarios\\ijpe variants=scenario2 --json",
+    "check_exit": 0,
+    "check_output": "ok",
+    "run_exit": 0,
+    "run_output": "ok",
+    "status": "consistent"
+  },
+  {
+    "name": "ijpe__heldout_2026-04-14",
+    "scenario": "ijpe",
+    "command": "python -m casim run scenarios\\ijpe source.days=2026-04-14 source.times.fit=non_picking",
+    "check_command": "python -m casim check scenarios\\ijpe source.days=2026-04-14 source.times.fit=non_picking --json",
+    "check_exit": 0,
+    "check_output": "ok",
+    "run_exit": 0,
+    "run_output": "ok",
+    "status": "consistent"
+  }
+]

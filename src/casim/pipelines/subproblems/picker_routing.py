@@ -1,204 +1,118 @@
+"""CoSy routing nodes: each names its router class; ``build_router`` builds it."""
+
 from ware_ops_algos.algorithms import SShapeRouting, LargestGapRouting, MidpointRouting, ReturnRouting, \
     NearestNeighbourhoodRouting, ExactTSPRoutingDistance, RatliffRosenthalRouting, UShapeRouting
 
-from casim.pipelines.problem_based_template import PickerRouting, HennWaitingPickerRouting
+from collections import defaultdict
+
+from ware_ops_algos.algorithms import CombinedRoutingSolution, GivenSequenceRouting
+from casim.pipelines.problem_based_template import (
+    AbstractPickerRouting, PickerRouting, dump_pickle, load_pickle,
+    recorded_plan,
+)
+from casim.pipelines.tour_filters import rebuildable_tours
 
 
 class SShape(PickerRouting):
-    def _get_inited_router(self):
-        resources = self._load_resources()
-        layout = self._load_layout()
-        layout_network = layout.layout_network
-        return SShapeRouting(
-            start_node=layout_network.start_node,
-            end_node=layout_network.end_node,
-            closest_node_to_start=layout_network.closest_node_to_start,
-            min_aisle_position=layout_network.min_aisle_position,
-            max_aisle_position=layout_network.max_aisle_position,
-            distance_matrix=layout_network.distance_matrix,
-            predecessor_matrix=layout_network.predecessor_matrix,
-            picker=resources.resources,
-            gen_tour=True,
-            gen_item_sequence=True,
-            node_list=layout_network.node_list,
-            node_to_idx={node: idx for idx, node in enumerate(list(layout_network.graph.nodes))},
-            idx_to_node={idx: node for idx, node in enumerate(list(layout_network.graph.nodes))},
-        )
+    router_class = SShapeRouting
 
-
-class SShapeHenn(HennWaitingPickerRouting):
-    def _get_inited_router(self):
-        resources = self._load_resources()
-        layout = self._load_layout()
-        layout_network = layout.layout_network
-        return SShapeRouting(
-            start_node=layout_network.start_node,
-            end_node=layout_network.end_node,
-            closest_node_to_start=layout_network.closest_node_to_start,
-            min_aisle_position=layout_network.min_aisle_position,
-            max_aisle_position=layout_network.max_aisle_position,
-            distance_matrix=layout_network.distance_matrix,
-            predecessor_matrix=layout_network.predecessor_matrix,
-            picker=resources.resources,
-            gen_tour=True,
-            gen_item_sequence=True,
-            node_list=layout_network.node_list,
-            node_to_idx={node: idx for idx, node in enumerate(list(layout_network.graph.nodes))},
-            idx_to_node={idx: node for idx, node in enumerate(list(layout_network.graph.nodes))},
-        )
 
 class LargestGap(PickerRouting):
-    def _get_inited_router(self):
-        resources = self._load_resources()
-        layout = self._load_layout()
-        layout_network = layout.layout_network
-        return LargestGapRouting(
-            start_node=layout_network.start_node,
-            end_node=layout_network.end_node,
-            closest_node_to_start=layout_network.closest_node_to_start,
-            min_aisle_position=layout_network.min_aisle_position,
-            max_aisle_position=layout_network.max_aisle_position,
-            distance_matrix=layout_network.distance_matrix,
-            predecessor_matrix=layout_network.predecessor_matrix,
-            picker=resources.resources,
-            gen_tour=True,
-            gen_item_sequence=True,
-            node_list=layout_network.node_list,
-            node_to_idx={node: idx for idx, node in enumerate(list(layout_network.graph.nodes))},
-            idx_to_node={idx: node for idx, node in enumerate(list(layout_network.graph.nodes))},
-        )
+    router_class = LargestGapRouting
 
 
 class Midpoint(PickerRouting):
-    def _get_inited_router(self):
-        resources = self._load_resources()
-        layout = self._load_layout()
-        layout_network = layout.layout_network
-        return MidpointRouting(
-            start_node=layout_network.start_node,
-            end_node=layout_network.end_node,
-            closest_node_to_start=layout_network.closest_node_to_start,
-            min_aisle_position=layout_network.min_aisle_position,
-            max_aisle_position=layout_network.max_aisle_position,
-            distance_matrix=layout_network.distance_matrix,
-            predecessor_matrix=layout_network.predecessor_matrix,
-            picker=resources.resources,
-            gen_tour=True,
-            gen_item_sequence=True,
-            node_list=layout_network.node_list,
-            node_to_idx={node: idx for idx, node in enumerate(list(layout_network.graph.nodes))},
-            idx_to_node={idx: node for idx, node in enumerate(list(layout_network.graph.nodes))},
-        )
+    router_class = MidpointRouting
 
 
 class Return(PickerRouting):
-    def _get_inited_router(self):
-        resources = self._load_resources()
-        layout = self._load_layout()
-        layout_network = layout.layout_network
-        return ReturnRouting(
-            start_node=layout_network.start_node,
-            end_node=layout_network.end_node,
-            closest_node_to_start=layout_network.closest_node_to_start,
-            min_aisle_position=layout_network.min_aisle_position,
-            max_aisle_position=layout_network.max_aisle_position,
-            distance_matrix=layout_network.distance_matrix,
-            predecessor_matrix=layout_network.predecessor_matrix,
-            picker=resources.resources,
-            gen_tour=True,
-            gen_item_sequence=True,
-            node_list=layout_network.node_list,
-            node_to_idx={node: idx for idx, node in enumerate(list(layout_network.graph.nodes))},
-            idx_to_node={idx: node for idx, node in enumerate(list(layout_network.graph.nodes))},
-        )
+    router_class = ReturnRouting
 
 
 class NearestNeighbourhood(PickerRouting):
-    def _get_inited_router(self):
-        resources = self._load_resources()
-        layout = self._load_layout()
-        layout_network = layout.layout_network
-        return NearestNeighbourhoodRouting(
-            start_node=layout_network.start_node,
-            end_node=layout_network.end_node,
-            closest_node_to_start=layout_network.closest_node_to_start,
-            min_aisle_position=layout_network.min_aisle_position,
-            max_aisle_position=layout_network.max_aisle_position,
-            distance_matrix=layout_network.distance_matrix,
-            predecessor_matrix=layout_network.predecessor_matrix,
-            picker=resources.resources,
-            gen_tour=True,
-            gen_item_sequence=True,
-            node_list=layout_network.node_list,
-            node_to_idx={node: idx for idx, node in enumerate(list(layout_network.graph.nodes))},
-            idx_to_node={idx: node for idx, node in enumerate(list(layout_network.graph.nodes))},
-        )
+    router_class = NearestNeighbourhoodRouting
 
 
 class TSPRouting(PickerRouting):
-    def _get_inited_router(self):
-        resources = self._load_resources()
-        layout = self._load_layout()
-        layout_network = layout.layout_network
-        return ExactTSPRoutingDistance(
-            start_node=layout_network.start_node,
-            end_node=layout_network.end_node,
-            closest_node_to_start=layout_network.closest_node_to_start,
-            min_aisle_position=layout_network.min_aisle_position,
-            max_aisle_position=layout_network.max_aisle_position,
-            distance_matrix=layout_network.distance_matrix,
-            predecessor_matrix=layout_network.predecessor_matrix,
-            picker=resources.resources,
-            gen_tour=True,
-            gen_item_sequence=True,
-            node_list=layout_network.node_list,
-            node_to_idx={node: idx for idx, node in enumerate(list(layout_network.graph.nodes))},
-            idx_to_node={idx: node for idx, node in enumerate(list(layout_network.graph.nodes))},
-            set_time_limit=self.pipeline_params.runtime,
-        )
+    router_class = ExactTSPRoutingDistance
+
+    def _get_inited_router(self, pickers=None, **options):
+        return super()._get_inited_router(
+            pickers, set_time_limit=self.pipeline_params.runtime, **options)
 
 
 class RatliffRosenthal(PickerRouting):
-    def _get_inited_router(self):
-        resources = self._load_resources()
-        layout = self._load_layout()
-        graph_params = layout.graph_data
-        layout_network = layout.layout_network
-        return RatliffRosenthalRouting(
-            start_node=layout.graph_data.start_connection_point,
-            end_node=layout_network.end_node,
-            closest_node_to_start=layout_network.closest_node_to_start,
-            min_aisle_position=layout_network.min_aisle_position,
-            max_aisle_position=layout_network.max_aisle_position,
-            distance_matrix=layout_network.distance_matrix,
-            predecessor_matrix=layout_network.predecessor_matrix,
-            picker=resources.resources,
-            n_aisles=graph_params.n_aisles,
-            n_pick_locations=graph_params.n_pick_locations,
-            dist_aisle=graph_params.dist_aisle,
-            dist_pick_locations=graph_params.dist_pick_locations,
-            dist_aisle_location=graph_params.dist_bottom_to_pick_location,
-            dist_start=graph_params.dist_start,
-            dist_end=graph_params.dist_end,
-        )
+    router_class = RatliffRosenthalRouting
+
 
 class UShape(PickerRouting):
-    def _get_inited_router(self):
-        resources = self._load_resources()
-        layout = self._load_layout()
-        layout_network = layout.layout_network
-        return UShapeRouting(
-            start_node=layout_network.start_node,
-            end_node=layout_network.end_node,
-            closest_node_to_start=layout_network.closest_node_to_start,
-            min_aisle_position=layout_network.min_aisle_position,
-            max_aisle_position=layout_network.max_aisle_position,
-            distance_matrix=layout_network.distance_matrix,
-            predecessor_matrix=layout_network.predecessor_matrix,
-            picker=resources.resources,
-            gen_tour=True,
-            gen_item_sequence=True,
-            node_list=layout_network.node_list,
-            node_to_idx={node: idx for idx, node in enumerate(list(layout_network.graph.nodes))},
-            idx_to_node={idx: node for idx, node in enumerate(list(layout_network.graph.nodes))},
-        )
+    router_class = UShapeRouting
+
+
+class PlannedRoutes(AbstractPickerRouting):
+    """Keep the route each planned tour already has; route nothing.
+
+    The routing counterpart of ``PickListProvider``: a decision that only
+    schedules tours an earlier decision planned and routed takes each tour's
+    route as it is, so a route is computed once. Every batch must be the
+    batch of a planned tour the decision may revise, with a route from the
+    depot; a pick list without a route needs a router instead.
+    """
+
+    def run(self):
+        batching_sol = load_pickle(self.input()["batching_sol"]["batching_sol"].path)
+        planned = {view.batch.order_numbers: view.route
+                   for view in rebuildable_tours(self._load_plan()) if view.route is not None}
+        routes = []
+        for batch in batching_sol.batches:
+            route = planned.get(batch.order_numbers)
+            if route is None:
+                raise ValueError(f"PlannedRoutes: batch {batch.batch_id} (orders "
+                                 f"{sorted(batch.order_numbers)}) has no planned route")
+            route.batch = batch
+            routes.append(route)
+        dump_pickle(self.output()["routing_sol"].path, CombinedRoutingSolution(
+            algo_name="PlannedRoutes", execution_time=0.0, routes=routes))
+
+
+class GivenSequence(PickerRouting):
+    """Route each batch through its recorded line sequence (GivenSequenceRouting).
+
+    The sequence of a batch is its recorded tour's lines; each line is matched
+    to the batch's pick position of the same order and article, so that the
+    route uses the item assignment's pick nodes, recorded or not.
+    """
+
+    def run(self):
+        plan = recorded_plan(self)
+        batching_sol = load_pickle(self.input()["batching_sol"]["batching_sol"].path)
+        network = self._load_layout().layout_network
+        nodes = list(network.graph.nodes)
+        routes, execution_time = [], 0.0
+        for batch in batching_sol.batches:
+            recorded_tour = plan.tour(batch.batch_id)
+            pending = defaultdict(list)
+            for position in batch.pick_positions:
+                pending[(position.order_number, position.article_id)].append(position.pick_node)
+            sequence = [(line.order_id, line.article_id,
+                         pending[(line.order_id, line.article_id)].pop(0))
+                        for line in recorded_tour.lines]
+            router = GivenSequenceRouting(
+                start_node=recorded_tour.start_node or network.start_node,
+                end_node=network.end_node,
+                closest_node_to_start=network.closest_node_to_start,
+                min_aisle_position=network.min_aisle_position,
+                max_aisle_position=network.max_aisle_position,
+                distance_matrix=network.distance_matrix,
+                predecessor_matrix=network.predecessor_matrix,
+                picker=self._load_resources().resources, gen_tour=True, gen_item_sequence=True,
+                node_list=network.node_list,
+                node_to_idx={node: index for index, node in enumerate(nodes)},
+                idx_to_node=dict(enumerate(nodes)), sequence=sequence)
+            solution = router.solve(batch.pick_positions)
+            solution.route.batch = batch
+            routes.append(solution.route)
+            execution_time += solution.execution_time
+        dump_pickle(self.output()["routing_sol"].path, CombinedRoutingSolution(
+            algo_name=GivenSequenceRouting.algo_name, execution_time=execution_time,
+            routes=routes))

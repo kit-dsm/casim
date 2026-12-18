@@ -1,0 +1,310 @@
+{
+  "$defs": {
+    "Accepts": {
+      "enum": [
+        "none",
+        "insert",
+        "rebuild"
+      ],
+      "title": "Accepts",
+      "type": "string"
+    },
+    "CommitAllPolicy": {
+      "additionalProperties": false,
+      "properties": {},
+      "title": "CommitAllPolicy",
+      "type": "object"
+    },
+    "DecisionConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "problem_class": {
+          "title": "Problem Class",
+          "type": "string"
+        },
+        "state_information": {
+          "$ref": "#/$defs/StateInformation"
+        },
+        "scope": {
+          "$ref": "#/$defs/RevisionScope"
+        },
+        "commitment_policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitAllPolicy"
+            },
+            {
+              "$ref": "#/$defs/PlanOnlyPolicy"
+            },
+            {
+              "$ref": "#/$defs/SchedulingCommitmentPolicy"
+            },
+            {
+              "$ref": "#/$defs/WindowCommitmentPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commitment Policy"
+        },
+        "change_penalty": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Change Penalty",
+          "type": "number"
+        },
+        "precedence": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Precedence"
+        },
+        "start_times": {
+          "default": "binding",
+          "enum": [
+            "binding",
+            "forecast"
+          ],
+          "title": "Start Times",
+          "type": "string"
+        },
+        "solver": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Solver"
+        },
+        "triggers": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/PeriodicTrigger"
+              }
+            ]
+          },
+          "title": "Triggers",
+          "type": "array"
+        },
+        "conditions": {
+          "default": [],
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Conditions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "problem_class",
+        "state_information",
+        "scope"
+      ],
+      "title": "DecisionConfig",
+      "type": "object"
+    },
+    "PeriodicTrigger": {
+      "additionalProperties": false,
+      "properties": {
+        "every_s": {
+          "exclusiveMinimum": 0,
+          "title": "Every S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "every_s"
+      ],
+      "title": "PeriodicTrigger",
+      "type": "object"
+    },
+    "PlanOnlyPolicy": {
+      "additionalProperties": false,
+      "description": "Commit nothing: the decision only plans, and a later decision commits.\n\nFor example, a decision that batches, routes and schedules once leaves\nplanned tours with their routes, and a pull decision commits one of them\nto each picker that becomes free.",
+      "properties": {},
+      "title": "PlanOnlyPolicy",
+      "type": "object"
+    },
+    "ResourceStates": {
+      "description": "The vocabulary of ``state_information.resources``.\n\nA classification the simulator derives from a resource's tours and\npresence, never stored and without transitions (only ``TourStates`` has\nthem): busy with a pending or started tour, leaving instead if it has also\nasked to leave until the next shift (it is present until that tour ends),\notherwise on a break if absent with a known return, otherwise off shift if\nabsent, otherwise reserved if it has committed tours, otherwise idle.",
+      "enum": [
+        "off_shift",
+        "on_break",
+        "idle",
+        "reserved",
+        "busy",
+        "leaving"
+      ],
+      "title": "ResourceStates",
+      "type": "string"
+    },
+    "RevisionScope": {
+      "additionalProperties": false,
+      "properties": {
+        "freeze_from": {
+          "$ref": "#/$defs/TourStates"
+        },
+        "frozen_accepts": {
+          "$ref": "#/$defs/Accepts"
+        }
+      },
+      "required": [
+        "freeze_from",
+        "frozen_accepts"
+      ],
+      "title": "RevisionScope",
+      "type": "object"
+    },
+    "SchedulingCommitmentPolicy": {
+      "additionalProperties": false,
+      "description": "Commit the first ``n_jobs`` planned tours by planned start.\n\nWith ``per_resource`` the first ``n_jobs`` tours of each resource: every\nresource the decision plans for gets its next tours, also when several\nbecome idle at the same time (a decision runs once per timestamp, so a\nresource left without a tour then would wait for the next trigger).",
+      "properties": {
+        "n_jobs": {
+          "default": 1,
+          "title": "N Jobs",
+          "type": "integer"
+        },
+        "per_resource": {
+          "default": false,
+          "title": "Per Resource",
+          "type": "boolean"
+        }
+      },
+      "title": "SchedulingCommitmentPolicy",
+      "type": "object"
+    },
+    "StateInformation": {
+      "additionalProperties": false,
+      "properties": {
+        "orders": {
+          "default": false,
+          "title": "Orders",
+          "type": "boolean"
+        },
+        "pick_lists": {
+          "default": false,
+          "title": "Pick Lists",
+          "type": "boolean"
+        },
+        "tours": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TourStates"
+          },
+          "title": "Tours",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "resources": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ResourceStates"
+          },
+          "title": "Resources",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Window"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "StateInformation",
+      "type": "object"
+    },
+    "TimeAttribute": {
+      "enum": [
+        "due_date",
+        "start_time"
+      ],
+      "title": "TimeAttribute",
+      "type": "string"
+    },
+    "TourStates": {
+      "enum": [
+        "planned",
+        "scheduled",
+        "pending",
+        "started",
+        "done",
+        "cancelled"
+      ],
+      "title": "TourStates",
+      "type": "string"
+    },
+    "Window": {
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/TimeAttribute"
+        },
+        "horizon_s": {
+          "title": "Horizon S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "by",
+        "horizon_s"
+      ],
+      "title": "Window",
+      "type": "object"
+    },
+    "WindowCommitmentPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "within_s": {
+          "title": "Within S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "within_s"
+      ],
+      "title": "WindowCommitmentPolicy",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "decisions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/DecisionConfig"
+      },
+      "title": "Decisions",
+      "type": "object"
+    }
+  },
+  "required": [
+    "decisions"
+  ],
+  "title": "DecisionDefinitions",
+  "type": "object"
+}

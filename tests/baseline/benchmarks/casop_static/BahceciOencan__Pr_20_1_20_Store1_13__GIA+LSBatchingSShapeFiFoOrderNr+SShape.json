@@ -1,0 +1,74 @@
+{
+  "instance_set": "BahceciOencan",
+  "instance": "Pr_20_1_20_Store1_13",
+  "pipeline": "GIA+LSBatchingSShapeFiFoOrderNr+SShape",
+  "command": ".venv\\Scripts\\python.exe -m casim run scenarios\\casop_static data_card=bahceci_oencan source.instance_set=BahceciOencan source.instance='Pr_20_1_20_Store1_13' cosy_repo='GIA+LSBatchingSShapeFiFoOrderNr+SShape' --audit",
+  "casim_commit": "02353cb8ee90b14129580981691dfb6c394bbc0e",
+  "ware_ops_algos_commit": "c7950f4b15b53788e68f954ce594ce2e3dd88297",
+  "kpis": {
+    "makespan": 131.20000000000005,
+    "mean_order_completion_time": 131.20000000000005,
+    "num_tours": 1,
+    "num_orders_completed": 8,
+    "avg_tour_makespan": 131.20000000000005,
+    "avg_batch_size": 8.0,
+    "orders_per_hour": 219.51219512195112,
+    "tours_per_hour": 27.43902439024389,
+    "distance_by_picker": {
+      "0": 131.20000000000005
+    },
+    "idle_time_by_picker": {
+      "0": 0.0
+    },
+    "busy_time_by_picker": {
+      "0": 131.20000000000005
+    },
+    "absent_time_by_picker": {
+      "0": 0.0
+    },
+    "total_distance": 131.20000000000005,
+    "total_delayed": 0,
+    "dock_utilization": {
+      "131.20000000000005": 1
+    },
+    "total_tour_times": 131.20000000000005,
+    "picks_per_hour": 548.7804878048778,
+    "total_processing_time": 131.20000000000005
+  },
+  "decisions": {
+    "OBRSP": 1
+  },
+  "committed_tours": [
+    {
+      "tour_id": 1,
+      "picker_id": 0,
+      "order_ids": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "start": 0.0,
+      "end": 131.20000000000002
+    }
+  ],
+  "trace_digest": "7be69cd2bc6b69c9a8c58b97fdf9982e1372aca569e83a019273c84a3f0f63e5",
+  "event_count": 275,
+  "violations": {
+    "check_plan": {},
+    "check_progress": {},
+    "check_resources": {}
+  },
+  "first_violations": {
+    "check_plan": {},
+    "check_progress": {},
+    "check_resources": {}
+  },
+  "kpi_differences": {},
+  "status": "consistent",
+  "open_orders": {}
+}

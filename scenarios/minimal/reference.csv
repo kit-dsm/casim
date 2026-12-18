@@ -1,0 +1,4 @@
+kpi,published,kind,source
+total_distance,10,exact,hand derivation in README.md
+makespan,11,exact,hand derivation in README.md
+mean_order_completion_time,11,exact,hand derivation in README.md

@@ -1,0 +1,67 @@
+{
+  "instance_set": "SPRP",
+  "instance": "unit_F1_m10_C180_a15_39",
+  "pipeline": "GIA+SingleOrderBatching+SShape",
+  "command": ".venv\\Scripts\\python.exe -m casim run scenarios\\casop_static data_card=sprp source.instance_set=SPRP source.instance='unit_F1_m10_C180_a15_39' cosy_repo='GIA+SingleOrderBatching+SShape' --audit",
+  "casim_commit": "02353cb8ee90b14129580981691dfb6c394bbc0e",
+  "ware_ops_algos_commit": "c7950f4b15b53788e68f954ce594ce2e3dd88297",
+  "kpis": {
+    "makespan": 1726.0,
+    "mean_order_completion_time": 1726.0,
+    "num_tours": 1,
+    "num_orders_completed": 1,
+    "avg_tour_makespan": 1726.0,
+    "avg_batch_size": 1.0,
+    "orders_per_hour": 2.085747392815759,
+    "tours_per_hour": 2.085747392815759,
+    "distance_by_picker": {
+      "0": 1726.0
+    },
+    "idle_time_by_picker": {
+      "0": 0.0
+    },
+    "busy_time_by_picker": {
+      "0": 1726.0
+    },
+    "absent_time_by_picker": {
+      "0": 0.0
+    },
+    "total_distance": 1726.0,
+    "total_delayed": 0,
+    "dock_utilization": {
+      "1726.0": 1
+    },
+    "total_tour_times": 1726.0,
+    "picks_per_hour": 31.286210892236383,
+    "total_processing_time": 1726.0
+  },
+  "decisions": {
+    "OBRSP": 1
+  },
+  "committed_tours": [
+    {
+      "tour_id": 1,
+      "picker_id": 0,
+      "order_ids": [
+        0
+      ],
+      "start": 0.0,
+      "end": 1726.0
+    }
+  ],
+  "trace_digest": "6539a36a4bfda7ccc83a92643ee315f37afef5a85df8f8dc143e87e6f2031198",
+  "event_count": 3403,
+  "violations": {
+    "check_plan": {},
+    "check_progress": {},
+    "check_resources": {}
+  },
+  "first_violations": {
+    "check_plan": {},
+    "check_progress": {},
+    "check_resources": {}
+  },
+  "kpi_differences": {},
+  "status": "consistent",
+  "open_orders": {}
+}

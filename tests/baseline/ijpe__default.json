@@ -1,0 +1,72 @@
+{
+  "name": "ijpe__default",
+  "scenario": "ijpe",
+  "command": "python -m casim run scenarios\\ijpe",
+  "check_command": "python -m casim check scenarios\\ijpe --json",
+  "check_exit": 0,
+  "check_output": "ok",
+  "run_exit": 0,
+  "run_output": "ok",
+  "casim_commit": "ceb59706fc9ef888ace23b01cab35047741035d4",
+  "ware_ops_algos_commit": "8be13bea24f626d5bdafe8b0ea291a3664ab1de4",
+  "kpis": {
+    "makespan": 553993.5560707242,
+    "mean_order_completion_time": 13198.419099846802,
+    "num_tours": 1414,
+    "num_orders_completed": 1414,
+    "avg_tour_makespan": 1241.3007271567183,
+    "avg_batch_size": 1.0,
+    "orders_per_hour": 8.921135646687697,
+    "tours_per_hour": 8.921135646687697,
+    "distance_by_picker": {
+      "digest": "25cd40d243e24e26232fed75589be4a6358618a954070611b815c349c20f0297",
+      "size": 21
+    },
+    "idle_time_by_picker": {
+      "digest": "50bb1b2c5226324d6c92db6d6e2ecdc84a5135527a71c3c1621d0688c10294b2",
+      "size": 30
+    },
+    "busy_time_by_picker": {
+      "digest": "ef257f27395759e1faf86d6e4d5847b421e5ddedbee10a684047fb2afec9e00f",
+      "size": 30
+    },
+    "absent_time_by_picker": {
+      "digest": "bc8952a63a042dfb5b75c378272fd3b046df8c46fc64f252b77c93a5917862ff",
+      "size": 30
+    },
+    "total_distance": 885365700.0,
+    "total_delayed": 0,
+    "dock_utilization": {
+      "digest": "959f307f4bde485f0825e5d3f7d088326ef658ea349f78f77f12b2884bfaeb1b",
+      "size": 1414
+    },
+    "total_tour_times": 1755199.2281995995,
+    "picks_per_hour": 397.38170347003154,
+    "total_processing_time": 1755199.2281995995
+  },
+  "decisions": {
+    "decisions": 1423,
+    "pipeline_counts": {
+      "0:PlanCandidateEndpoint_SchedulingPlanCa_4287d82217_plan_candidate": 1423
+    }
+  },
+  "committed_tours": [
+    {
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "count": 0
+    }
+  ],
+  "trace_digest": "143eea4477b7b6636606a1f48ba40351cfd6f9493e9c0d21466ae328564cde91",
+  "event_count": 201526,
+  "violations": {},
+  "first_violations": {
+    "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "kpi_differences": [
+    {
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "count": 0
+    }
+  ],
+  "status": "consistent"
+}

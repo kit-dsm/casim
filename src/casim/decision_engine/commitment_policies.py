@@ -1,95 +1,145 @@
-from ware_ops_algos.algorithms import AlgorithmSolution, SchedulingSolution
+"""Select visible planned tours to make executable."""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from math import isfinite
+
+from casim.planning.commands import (
+    CancelTour, Command, CommitTour, CreateTour, Reschedule,
+)
+from casim.planning.lifecycle import TourStates
 
 from casim.domain_objects.sim_domain import SimWarehouseDomain
 
 
-class CommitmentPolicy:
-    def apply(self, solution: AlgorithmSolution, state_snapshot: SimWarehouseDomain) -> AlgorithmSolution:
-        raise NotImplementedError
+@dataclass(frozen=True)
+class _Planned:
+    tour_id: int | None
+    creation_index: int | None
+    picker_id: int
+    start_time: float
+
+    def commit(self) -> CommitTour:
+        return CommitTour(tour_id=self.tour_id,
+                          creation_index=self.creation_index)
 
 
-class SchedulingCommitmentPolicy(CommitmentPolicy):
-    def __init__(self, n_jobs: int = 1):
-        self.n_jobs = n_jobs
+def _planned_after(commands: tuple[Command, ...],
+                   snapshot: SimWarehouseDomain) -> tuple[_Planned, ...]:
+    plan = snapshot.dynamic_warehouse_info.plan
+    visible_pickers = {resource.id for resource in snapshot.resources.resources}
+    planned: dict[int, _Planned] = {
+        tour.tour_id: _Planned(tour.tour_id, None, tour.picker_id,
+                              tour.start_time)
+        for tour in plan.tours
+        if tour.status is TourStates.PLANNED and tour.picker_id is not None
+        and tour.start_time is not None
+    }
+    created: list[_Planned] = []
+    for command in commands:
+        if isinstance(command, CancelTour):
+            planned.pop(command.tour_id, None)
+        elif isinstance(command, Reschedule) and command.tour_id in planned:
+            planned[command.tour_id] = _Planned(
+                command.tour_id, None, command.picker_id, command.start_time)
+        elif isinstance(command, CreateTour):
+            created.append(_Planned(None, len(created), command.job.picker_id,
+                                    command.job.start_time))
+    choices = (*planned.values(), *created)
+    return tuple(sorted((tour for tour in choices
+                         if tour.picker_id in visible_pickers),
+                        key=lambda tour: (tour.start_time, tour.picker_id,
+                                          tour.tour_id if tour.tour_id is not None
+                                          else float("inf"),
+                                          tour.creation_index or 0)))
 
-    def apply(self, solution: SchedulingSolution, state_snapshot: SimWarehouseDomain) -> SchedulingSolution:
-        committed = sorted(solution.jobs, key=lambda j: j.start_time)[:self.n_jobs]
-        return SchedulingSolution(jobs=committed, execution_time=solution.execution_time)
+
+class CommitmentPolicy(ABC):
+    @abstractmethod
+    def apply(self, commands: tuple[Command, ...],
+              state_snapshot: SimWarehouseDomain
+              ) -> tuple[tuple[CommitTour, ...], float | None]:
+        """Return commitments and an optional time to reconsider."""
 
 
+@dataclass(frozen=True)
 class CommitAllPolicy(CommitmentPolicy):
-    def apply(self, solution: AlgorithmSolution, state_snapshot: SimWarehouseDomain) -> AlgorithmSolution:
-        return solution
+    __pydantic_config__ = {"extra": "forbid"}
+
+    def apply(self, commands, state_snapshot):
+        if state_snapshot.dynamic_warehouse_info.memory.waiting:
+            return (), None
+        return tuple(tour.commit() for tour in
+                     _planned_after(commands, state_snapshot)), None
 
 
-class HennWaiting(CommitmentPolicy):
-    def __init__(self, n_jobs: int = 1):
-        self.n_jobs = n_jobs
+@dataclass(frozen=True)
+class PlanOnlyPolicy(CommitmentPolicy):
+    """Commit nothing: the decision only plans, and a later decision commits.
 
-    def apply(self, solution: SchedulingSolution, state_snapshot) -> SchedulingSolution:
-        # Preserve Hs order from the sequencer.
-        jobs = solution.jobs
+    For example, a decision that batches, routes and schedules once leaves
+    planned tours with their routes, and a pull decision commits one of them
+    to each picker that becomes free.
+    """
 
-        if not jobs:
-            return SchedulingSolution(
-                jobs=[],
-                execution_time=solution.execution_time,
-            )
+    __pydantic_config__ = {"extra": "forbid"}
 
-        job = jobs[0]
+    def apply(self, commands, state_snapshot):
+        return (), None
 
-        # Henn: if multiple batches exist, select one by Hs and release it.
-        if len(jobs) > 1:
-            return SchedulingSolution(
-                jobs=[job],
-                execution_time=solution.execution_time,
-            )
 
-        # Henn: if the last order is known, do not postpone.
-        if state_snapshot.dynamic_warehouse_info.done:
-            return SchedulingSolution(
-                jobs=[job],
-                execution_time=solution.execution_time,
-            )
+@dataclass(frozen=True)
+class SchedulingCommitmentPolicy(CommitmentPolicy):
+    """Commit the first ``n_jobs`` planned tours by planned start.
 
-        # Henn: single-batch case.
-        pl = job.route.batch
+    With ``per_resource`` the first ``n_jobs`` tours of each resource: every
+    resource the decision plans for gets its next tours, also when several
+    become idle at the same time (a decision runs once per timestamp, so a
+    resource left without a tour then would wait for the next trigger).
+    """
 
-        if pl.service_time is None:
-            raise ValueError("Henn waiting requires PickList.service_time.")
+    n_jobs: int = 1
+    per_resource: bool = False
+    __pydantic_config__ = {"extra": "forbid"}
 
-        if not pl.single_order_service_times:
-            raise ValueError(
-                "Henn waiting requires PickList.single_order_service_times."
-            )
+    def __post_init__(self):
+        if self.n_jobs < 1:
+            raise ValueError("n_jobs must be at least 1")
 
-        orders_by_id = {o.order_id: o for o in pl.orders}
+    def apply(self, commands, state_snapshot):
+        if state_snapshot.dynamic_warehouse_info.memory.waiting:
+            return (), None
+        planned = _planned_after(commands, state_snapshot)
+        if not self.per_resource:
+            return tuple(tour.commit() for tour in planned[:self.n_jobs]), None
+        taken: dict[int, int] = {}
+        commits = []
+        for tour in planned:
+            if taken.get(tour.picker_id, 0) < self.n_jobs:
+                taken[tour.picker_id] = taken.get(tour.picker_id, 0) + 1
+                commits.append(tour.commit())
+        return tuple(commits), None
 
-        i_star, st_i = max(
-            pl.single_order_service_times.items(),
-            key=lambda item: item[1],
-        )
 
-        if i_star not in orders_by_id:
-            raise ValueError(
-                f"Order {i_star} has a service time but is not in PickList.orders."
-            )
+@dataclass(frozen=True)
+class WindowCommitmentPolicy(CommitmentPolicy):
+    within_s: float
+    __pydantic_config__ = {"extra": "forbid"}
 
-        r_i = orders_by_id[i_star].order_date
-        st_j = pl.service_time
+    def __post_init__(self):
+        if not isfinite(self.within_s) or self.within_s < 0:
+            raise ValueError("within_s must be finite and nonnegative")
 
-        henn_release_time = 2 * r_i + st_i - st_j
-        current_time = state_snapshot.dynamic_warehouse_info.time
-
-        if current_time < henn_release_time:
-            duration = job.end_time - job.start_time
-
-            job.start_time = henn_release_time
-            job.end_time = henn_release_time + duration
-            job.release_time = henn_release_time
-            pl.release = henn_release_time
-
-        return SchedulingSolution(
-            jobs=[job],
-            execution_time=solution.execution_time,
-        )
+    def apply(self, commands, state_snapshot):
+        if state_snapshot.dynamic_warehouse_info.memory.waiting:
+            return (), None
+        plan = state_snapshot.dynamic_warehouse_info.plan
+        cutoff = plan.time + self.within_s
+        planned = _planned_after(commands, state_snapshot)
+        commits = tuple(tour.commit() for tour in planned
+                        if tour.start_time <= cutoff)
+        future = [tour.start_time - self.within_s for tour in planned
+                  if tour.start_time > cutoff]
+        return commits, min(future) if future else None

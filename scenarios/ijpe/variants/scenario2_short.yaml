@@ -1,0 +1,9 @@
+# @package _global_
+# Scenario 2 on short notice: the request comes at 10:30, when the goods are due.
+source:
+  disruptions:
+    scenario2:
+      type: due_change
+      orders: {list: S2_realistic, day: "2026-04-16"}
+      at: "2026-04-16 10:30"
+      departure: "2026-04-16 11:00"

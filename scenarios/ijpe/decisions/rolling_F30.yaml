@@ -1,0 +1,113 @@
+# Push, rolling schedule with a frozen interval of F = 30 minutes (rolling_F10,
+# rolling_F30, rolling_F60 differ only in F). "batch" puts the orders that
+# arrive (the daily release, an injected or a moved order) into their recorded
+# tours (one per order), routes them (U-shape) and schedules them (EDD) after the
+# committed queue of each present picker, and commits nothing. "replan"
+# schedules every planned tour by EDD onto the present pickers, keeping the
+# routes, when the pickers arrive or return from a break, when a picker becomes
+# idle, when an order arrives, at a disruption, and when the next planned tour
+# reaches the frozen interval; it commits every tour planned to start within F
+# of now. A committed tour is frozen (freeze_from: scheduled): no later decision
+# changes, moves or reorders it, and its planned duration counts in its picker's
+# availability (StateAdapter.available_from), so the replanned tours follow it.
+# The fence bounds the planned start at commit, not the realized start: a
+# committed tour waits for a tour that runs longer than planned, and for a
+# rostered break that was not requested yet when the tour was committed (the
+# plan sees a break only once requested). F = 0 commits only a tour whose picker
+# is free now, which is EDD pull. The old "rolling" (decisions/rolling.yaml)
+# lets commitments accumulate and is kept for its runs only.
+#
+# "shift_start" runs first when a picker arrives for its shift (not at the end
+# of a break): it schedules every tour not started by EDD onto the present
+# pickers, including the committed tours of a picker who left at the end of the
+# last shift with tours in its queue (it may not be rostered today), and commits
+# nothing; a rebuilt committed tour stays committed. "replan" follows at the
+# same arrival and commits within F. A picker who has asked to leave until the
+# next shift is leaving (C25), a state no decision here lists, so nothing is
+# committed to it after the shift end. shift_start commits nothing so that the
+# reconsider time of the window belongs to replan alone: a decision's reconsider
+# runs that same decision again, and shift_start would then rebuild frozen tours
+# mid-shift.
+batch:
+  problem_class: OBRSP
+  state_information:
+    orders: true
+    pick_lists: false
+    tours: [scheduled, pending, started]    # frozen; they set when each picker is free
+    resources: [idle, reserved, busy]
+  scope:
+    freeze_from: planned
+    frozen_accepts: none
+  start_times: forecast
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo: ${cosy_repo}
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.PlanOnlyPolicy
+  precedence: 0
+  triggers:
+  - OrderArrival
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrOrdersCondition
+    threshold: 1
+replan:
+  problem_class: ORSP
+  state_information:
+    orders: false
+    pick_lists: false
+    tours: [planned, scheduled, pending, started]
+    resources: [on_break, idle, reserved, busy]   # on a break: free at its return
+  scope:
+    freeze_from: scheduled                        # committed tours are frozen
+    frozen_accepts: none
+  start_times: forecast
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo:
+      components:
+      - casim.pipelines.problem_based_template.InstanceLoader
+      - casim.pipelines.problem_based_template.OrdersProvider
+      - casim.pipelines.problem_based_template.PickListProvider
+      - casim.pipelines.subproblems.picker_routing.PlannedRoutes
+      - casim.pipelines.subproblems.scheduling.EDDScheduler
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.WindowCommitmentPolicy
+    within_s: 1800              # F: commit every tour planned to start within 30 min; reconsider when the next one enters
+  precedence: 10
+  triggers:
+  - PickerArrival
+  - BreakEnd
+  - PickerIdle
+  - TruckDisruption
+  - OrderArrival
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrPickersCondition
+    threshold: 1
+shift_start:
+  problem_class: ORSP
+  state_information:
+    orders: false
+    pick_lists: false
+    tours: [planned, scheduled, pending, started]
+    resources: [on_break, idle, reserved, busy]
+  scope:
+    freeze_from: pending                          # committed tours not started may be rebuilt
+    frozen_accepts: none
+  start_times: forecast
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo:
+      components:
+      - casim.pipelines.problem_based_template.InstanceLoader
+      - casim.pipelines.problem_based_template.OrdersProvider
+      - casim.pipelines.problem_based_template.PickListProvider
+      - casim.pipelines.subproblems.picker_routing.PlannedRoutes
+      - casim.pipelines.subproblems.scheduling.EDDScheduler
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.PlanOnlyPolicy
+  precedence: 5                 # before replan, which commits at the same arrival
+  triggers:
+  - PickerArrival
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrPickersCondition
+    threshold: 1

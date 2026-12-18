@@ -1,0 +1,32 @@
+OBRSP:
+  problem_class: OBRSP
+  # When the decision runs: on these events, if every condition holds.
+  triggers:
+  - OrderArrival
+  - OrderStreamClosed
+  - PickerIdle
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrPickersCondition
+    threshold: 1
+  - _target_: casim.simulation_engine.conditions.NewInformationCondition
+  # What it sees: the open orders, the tours not yet started and the free pickers.
+  state_information:
+    orders: true
+    pick_lists: false
+    tours:
+    - planned
+    resources:
+    - idle
+    - reserved
+  # What it may change: tours that have not started.
+  scope:
+    freeze_from: pending
+    frozen_accepts: none
+  # How it plans: CoSy builds candidate plans from the algorithms in cosy_repo.
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo: ${cosy_repo}
+  # What it fixes: the next tour only; the others are planned again.
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.SchedulingCommitmentPolicy
+    n_jobs: 1

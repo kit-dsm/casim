@@ -1,31 +1,34 @@
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 
-import luigi
-import ware_ops_algos
 from cosy.maestro import Maestro
 from cosy_luigi import CoSyLuigiRepo
 from hydra.utils import get_class
 from luigi.configuration import get_config
-from ware_ops_algos.algorithms import CombinedRoutingSolution, SchedulingSolution, BatchingSolution, AlgorithmSolution
+from ware_ops_algos.algorithms import AlgorithmSolution
 from ware_ops_algos.domain_models import BaseWarehouseDomain, DataCard
 from ware_ops_algos.algorithms.algorithm_cards import load_packaged_algo_cards
 
 from casim.pipelines.in_memory_dag import InMemoryDagExecutor
-from casim.pipelines.solution_ranker import SolutionRanker
 from casim.pipelines.problem_based_template import (
-    InstanceLoader, PickListProvider, ResultAggregationBatching, ResultAggregationRouting, ResultAggregationScheduling,
-    clear_store, iter_store, dump_pickle, ResultAggregationSequencing,
+    PlanCandidateEndpoint, BatchingPlanCandidate, RoutingPlanCandidate,
+    SchedulingPlanCandidate,
+    WaitingPlanCandidate,
+    AbstractBatching, AbstractPickerRouting, AbstractScheduling,
+    AbstractWaiting,
+    clear_store, dump_pickle, load_pickle, traverse_pipeline,
 )
+from casim.pipelines.taxonomy import variant
 
-from casim.pipelines.taxonomy import TAXONOMY
-
-ENDPOINT_REGISTRY = {
-    "ResultAggregationRouting":   ResultAggregationRouting,
-    "ResultAggregationBatching":  ResultAggregationBatching,
-    "ResultAggregationScheduling": ResultAggregationScheduling,
-    "ResultAggregationSequencing": ResultAggregationSequencing,
+PLAN_SOURCES = {
+    "batching": BatchingPlanCandidate,
+    "routing": RoutingPlanCandidate,
+    "scheduling": SchedulingPlanCandidate,
+    "waiting": WaitingPlanCandidate,
 }
+
+logger = logging.getLogger(__name__)
 
 
 class CoSySolver:
@@ -35,7 +38,6 @@ class CoSySolver:
         cache_dir: Path,
         output_dir: Path,
         instance_name: str,
-        solution_ranker: SolutionRanker,
         endpoint=None,
         problem_class=None,
         verbose: bool = False,
@@ -49,9 +51,9 @@ class CoSySolver:
         self.cache_path: Path = self.cache_dir / "dynamic_info.pkl"
         self.verbose = verbose
         self.endpoint = endpoint
+        self.output = None
         self.problem_class = problem_class
         self.pipelines = None
-        self.solution_ranker = solution_ranker
         self.luigi_cfg = luigi_cfg
         self.repo_cfg = repo
         self.luigi_logging_opts =  SimpleNamespace(
@@ -63,11 +65,9 @@ class CoSySolver:
         self.output_folder = Path(output_dir) / "cosy"
         self.output_folder.mkdir(parents=True, exist_ok=True)
 
-        # pkg_dir = Path(ware_ops_algos.__file__).parent
-        # model_cards_path = pkg_dir / "algorithms" / "algorithm_cards"
         self.algorithm_cards = load_packaged_algo_cards()
         if self.verbose:
-            print(f"Loaded {len(self.algorithm_cards)} model cards")
+            logger.debug("loaded %d model cards", len(self.algorithm_cards))
 
     def dump_domain(self, dynamic_domain: BaseWarehouseDomain):
         dump_pickle(str(self.cache_path), dynamic_domain)
@@ -77,82 +77,78 @@ class CoSySolver:
         config.set('PipelineParams', 'output_folder', str(self.output_folder))
         config.set('PipelineParams', 'domain_path', str(self.cache_path))
         problem = data_card.problem_class
-        endpoint_str = TAXONOMY[problem]["endpoint"]
-        endpoint_cls = ENDPOINT_REGISTRY[endpoint_str]
-        endpoint_cls.configure(data_card, self.algorithm_cards)
+        repo_classes = [get_class(path) for path in self.repo_cfg.components]
+        stage_classes = {
+            "batching": AbstractBatching,
+            "routing": AbstractPickerRouting,
+            "scheduling": AbstractScheduling,
+            "waiting": AbstractWaiting,
+        }
+        features = data_card.decision_features["features"]
+        available = [stage for stage in variant(problem, features)
+                     if stage in stage_classes and any(
+                         issubclass(component, stage_classes[stage])
+                         for component in repo_classes)]
+        if not available:
+            raise ValueError(f"No configured terminal subproblem for {problem}")
+        self.output = available[-1]
+        terminal = self.output
+        PlanCandidateEndpoint.configure(data_card, self.algorithm_cards)
 
         if not self.pipelines:
             if self.verbose:
-                print("Building pipelines")
-            repo_classes = [get_class(path) for path in self.repo_cfg.components]
+                logger.debug("building pipelines")
+            repo_classes.extend((PLAN_SOURCES[terminal], PlanCandidateEndpoint))
             repo = CoSyLuigiRepo(*repo_classes)
             maestro = Maestro(repo.cls_repo, repo.taxonomy)
-            self.pipelines = list(maestro.query(endpoint_cls.target()))
+            configured_classes = set(repo_classes)
+            self.pipelines = [pipeline for pipeline in
+                              maestro.query(PlanCandidateEndpoint.target())
+                              if all(type(task) in configured_classes
+                                     for task in traverse_pipeline([pipeline]))]
+            # Maestro yields the pipelines in an order that varies between
+            # processes. The candidates are numbered in the order of the
+            # configured components instead (repo.components): a pipeline whose
+            # components come earlier in the list comes first, so the list sets
+            # the numbers, and with them the ranker's tie-break.
+            position = {cls: i for i, cls in enumerate(repo_classes)}
+            self.pipelines.sort(key=lambda pipeline: (
+                sorted(position[type(task)] for task in traverse_pipeline([pipeline])),
+                sorted(type(task).__name__ for task in traverse_pipeline([pipeline]))))
+            if not self.pipelines:
+                raise ValueError(
+                    f"No CoSy pipeline for {problem}: check the configured components "
+                    "and their algorithm-card requirements"
+                )
             if self.verbose:
-                print(f"✓ Found {len(self.pipelines)} pipelines")
+                logger.debug("found %d pipelines", len(self.pipelines))
         else:
             if self.verbose:
-                print("Using cached pipelines")
+                logger.debug("using cached pipelines")
 
-    def solve(self, dynamic_domain: BaseWarehouseDomain, action: None) -> tuple[AlgorithmSolution, str, float] | None:
+    def components(self) -> dict[str, list[str]]:
+        """Per candidate (the index that starts its name) its pipeline's component
+        classes, so that a decision log names what each candidate ran."""
+        return {str(index): sorted({type(task).__name__
+                                    for task in traverse_pipeline([pipeline])})
+                for index, pipeline in enumerate(self.pipelines or ())}
+
+    def solve(self, dynamic_domain: BaseWarehouseDomain) -> dict[str, AlgorithmSolution]:
         self.dump_domain(dynamic_domain)
         if not self.pipelines:
-            print("⚠ No valid pipelines found!")
-            return None
+            raise RuntimeError(f"No configured CoSy pipeline for {dynamic_domain.problem_class}")
 
-        luigi.interface.InterfaceLogging.setup(self.luigi_logging_opts)
-        if not action and not action == 0:
-            luigi.build(self.pipelines, local_scheduler=True)
-        else:
-            luigi.build(self.pipelines[action], local_scheduler=True)
-        solutions = self._load_solutions(dynamic_domain.problem_class)
-        self._cleanup_after_solution(self.output_folder)
-        best_solution, best_key, best_kpi_value = self.select_strategy(solutions, dynamic_domain.problem_class)
-        return best_solution, best_key, best_kpi_value
-
-    def select_strategy(self, solutions, problem):
-        best_solution, best_key, best_kpi_value = self.solution_ranker.select_best(solutions, problem)
-        return best_solution, best_key, best_kpi_value
-
-    @staticmethod
-    def _load_solutions(problem_class: str) -> dict:
-        suffix = {
-            "OBRSP": "sequencing_sol.pkl",
-            "ORSP": "scheduling_sol.pkl",
-            "RORSP": "scheduling_sol.pkl",
-            "OBP": "batching_sol.pkl",
-            "OSBP": "batching_sol.pkl",
-            "ORP": "routing_sol.pkl", "OBRP": "routing_sol.pkl",
-            "BSRP": "routing_sol.pkl",
-        }[problem_class]
-        return {Path(p).stem: obj for p, obj in iter_store(f"*{suffix}")}
+        solutions = {}
+        for index, pipeline in enumerate(self.pipelines):
+            self.dump_domain(dynamic_domain)
+            InMemoryDagExecutor().execute_many([pipeline])
+            output_path = pipeline.output()["plan_candidate"].path
+            key = f"{index}:{Path(output_path).stem}"
+            solution = load_pickle(output_path)
+            solutions[key] = solution
+            self._cleanup_after_solution(self.output_folder)
+        return solutions
 
     @staticmethod
     def _cleanup_after_solution(output_folder: Path):
         clear_store()
-
-
-class OnlineCoSySolver(CoSySolver):
-    def solve(
-        self,
-        dynamic_domain: BaseWarehouseDomain,
-        action = None
-    ) -> tuple[AlgorithmSolution, str, float] | None:
-        self.dump_domain(dynamic_domain)
-
-        if not self.pipelines:
-            print("⚠ No valid pipelines found!")
-            return None
-
-        executor = InMemoryDagExecutor()
-        executor.execute_many(self.pipelines)
-
-        solutions = self._load_solutions(dynamic_domain.problem_class)
-        self._cleanup_after_solution(self.output_folder)
-
-        best_solution, best_key, best_kpi_value = self.select_strategy(
-            solutions,
-            dynamic_domain.problem_class,
-        )
-
-        return best_solution, best_key, best_kpi_value

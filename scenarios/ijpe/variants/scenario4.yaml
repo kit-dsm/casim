@@ -1,0 +1,15 @@
+# @package _global_
+# Scenario 4: a proactive shift. Whole stores of Thursday's 10:00
+# departure holding the target number of orders (the mail's 200 TE x 0.17 over
+# 2.6 TE per order, the realistic level) are picked on Wednesday:
+# they arrive at 06:30 and are due at 09:30; Thursday has them no more.
+# The week releases orders on their own day; whether the warehouse already
+# picks next-day volume ahead is not in the export.
+# Full warehouse volume: scenario4_full.
+source:
+  disruptions:
+    scenario4:
+      type: order_move
+      orders: {list: S4_realistic, day: "2026-04-16"}
+      at: "2026-04-15 06:30"
+      departure: "2026-04-15 10:00"

@@ -1,0 +1,14 @@
+# @package _global_
+# Scenario 1: a missing driver on Monday.
+# At 07:30, whole stores of the 14:00 departure ("13:00") holding the target
+# number of orders (the mail's 120 TE x 0.17 over 2.6 TE per order, the realistic
+# level; stores in a neutral order, lists of scripts/ijpe/data.py) must be staged
+# by 09:30, the 10:00 departure minus 30 minutes of staging.
+# Full warehouse volume: scenario1_full.
+source:
+  disruptions:
+    scenario1:
+      type: due_change
+      orders: {list: S1_realistic, day: "2026-04-13"}
+      at: "2026-04-13 07:30"
+      departure: "2026-04-13 10:00"

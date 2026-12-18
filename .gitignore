@@ -30,7 +30,32 @@ Thumbs.db
 
 # Project-specific
 outputs/
+!src/casim/outputs/
 tests/data/instances/caches/
-# IJPE: the partner's data and everything derived from it (confidential)
-scenarios/scenario_ijpe/data/*
-!scenarios/scenario_ijpe/data/layout.csv
+
+# Benchmark data and papers are never committed (Section 3.1); scripts/fetch_data.py restores the data
+scenarios/oobp/data/*
+!scenarios/oobp/data/SOURCE.md
+!scenarios/oobp/data/SHA256SUMS.txt
+scenarios/scenario_dhaen_online/data/osf/
+docs/research/
+
+# Run output
+.phaseb_runs/
+tmp_output/
+scenarios/casop_static/data/*.parquet
+scenarios/casop_static/data/.source/
+scenarios/casop_static/data/instances/*
+!scenarios/casop_static/data/instances/SOURCE.md
+!scenarios/casop_static/data/instances/SHA256SUMS.txt
+scenarios/casop_static/outputs/
+scenarios/henn2012/data/generated/
+
+# IJPE: WMS data and anything derived from it at order, line or picker level are confidential.
+scenarios/ijpe/data/*
+!scenarios/ijpe/data/SOURCE.md
+!scenarios/ijpe/data/SHA256SUMS.txt
+scenarios/ijpe/outputs/
+scenarios/scenario_ijpe/data/*.xlsx
+scenarios/scenario_ijpe/generator/private/
+docs/ijpe/private/

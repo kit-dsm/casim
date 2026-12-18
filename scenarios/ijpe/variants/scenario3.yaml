@@ -1,0 +1,16 @@
+# @package _global_
+# Scenario 3: a new store's urgent replenishment on Wednesday. At
+# 08:30 one order (the mail's 6 TE x 0.17 over 2.6 TE per order, 0.39, rounded
+# up; the realistic level), drawn by the order generator G3, arrives and is due
+# at 09:30 (10:00 departure, staging).
+# Full warehouse volume: scenario3_full.
+source:
+  disruptions:
+    scenario3:
+      type: order_injection
+      template: S3_1
+      copies: 1
+      first_id: 2604159001
+      at: "2026-04-15 08:30"
+      departure: "2026-04-15 10:00"
+      attributes: {customer: new_store}

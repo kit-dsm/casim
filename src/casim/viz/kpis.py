@@ -1,5 +1,5 @@
 """Snapshot-derived KPIs. Pure functions of a single snapshot + static data."""
-from casim.domain_objects.tour_model import TourStates
+from casim.planning.lifecycle import TourStates
 
 
 def outstanding_count(snap) -> int:
@@ -40,12 +40,6 @@ def active_tour_for_picker(snap, picker_id: int):
     if tour_id is None:
         return None
     return snap["tours"].get(tour_id)
-
-
-def active_picklist_order_ids(snap, picker_id: int) -> list[int]:
-    """Order ids currently being picked by this picker."""
-    tour = active_tour_for_picker(snap, picker_id)
-    return list(tour["order_ids"]) if tour else []
 
 
 def order_status(snap, order_id: int) -> str:

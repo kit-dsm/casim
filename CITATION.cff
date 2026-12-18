@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use casim, please cite the paper below."
+title: "casim: Context-Aware Simulation in Warehouse Operations"
+authors:
+  - family-names: Bischoff
+    given-names: Janik
+license: BSD-3-Clause
+repository-code: "https://github.com/kit-dsm/casim"
+preferred-citation:
+  type: conference-paper
+  title: "CASIM: Context-Aware Simulation in Warehouse Operations"
+  authors:
+    - family-names: Bischoff
+      given-names: Janik
+    - family-names: Meyer
+      given-names: Anne
+    - family-names: Mohring
+      given-names: Uta
+    - family-names: Koreis
+      given-names: Jonas
+    - family-names: Kunze
+      given-names: Lennart
+  collection-title: "Proceedings of the 2026 Winter Simulation Conference"
+  conference:
+    name: "Winter Simulation Conference 2026"
+  year: 2026

@@ -1,0 +1,87 @@
+# Pull with full state: the rolling schedule with a frozen interval of F = 0
+# (rolling_F10 with within_s 0). "replan" sees every present picker and every
+# planned tour and commits only a tour whose picker is free now.
+# One candidate, EDD: this is EDD pull (sweep rolling_f0_check).
+batch:
+  problem_class: OBRSP
+  state_information:
+    orders: true
+    pick_lists: false
+    tours: [scheduled, pending, started]    # frozen; they set when each picker is free
+    resources: [idle, reserved, busy]
+  scope:
+    freeze_from: planned
+    frozen_accepts: none
+  start_times: forecast
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo: ${cosy_repo}
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.PlanOnlyPolicy
+  precedence: 0
+  triggers:
+  - OrderArrival
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrOrdersCondition
+    threshold: 1
+replan:
+  problem_class: ORSP
+  state_information:
+    orders: false
+    pick_lists: false
+    tours: [planned, scheduled, pending, started]
+    resources: [on_break, idle, reserved, busy]   # on a break: free at its return
+  scope:
+    freeze_from: scheduled                        # committed tours are frozen
+    frozen_accepts: none
+  start_times: forecast
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo:
+      components:
+      - casim.pipelines.problem_based_template.InstanceLoader
+      - casim.pipelines.problem_based_template.OrdersProvider
+      - casim.pipelines.problem_based_template.PickListProvider
+      - casim.pipelines.subproblems.picker_routing.PlannedRoutes
+      - casim.pipelines.subproblems.scheduling.EDDScheduler
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.WindowCommitmentPolicy
+    within_s: 0                 # F = 0: commit only a tour whose picker is free now
+  precedence: 10
+  triggers:
+  - PickerArrival
+  - BreakEnd
+  - PickerIdle
+  - TruckDisruption
+  - OrderArrival
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrPickersCondition
+    threshold: 1
+shift_start:
+  problem_class: ORSP
+  state_information:
+    orders: false
+    pick_lists: false
+    tours: [planned, scheduled, pending, started]
+    resources: [on_break, idle, reserved, busy]
+  scope:
+    freeze_from: pending                          # committed tours not started may be rebuilt
+    frozen_accepts: none
+  start_times: forecast
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo:
+      components:
+      - casim.pipelines.problem_based_template.InstanceLoader
+      - casim.pipelines.problem_based_template.OrdersProvider
+      - casim.pipelines.problem_based_template.PickListProvider
+      - casim.pipelines.subproblems.picker_routing.PlannedRoutes
+      - casim.pipelines.subproblems.scheduling.EDDScheduler
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.PlanOnlyPolicy
+  precedence: 5                 # before replan, which commits at the same arrival
+  triggers:
+  - PickerArrival
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrPickersCondition
+    threshold: 1

@@ -1,0 +1,72 @@
+{
+  "name": "ijpe__scenario2",
+  "scenario": "ijpe",
+  "command": "python -m casim run scenarios\\ijpe variants=scenario2",
+  "check_command": "python -m casim check scenarios\\ijpe variants=scenario2 --json",
+  "check_exit": 0,
+  "check_output": "ok",
+  "run_exit": 0,
+  "run_output": "ok",
+  "casim_commit": "ceb59706fc9ef888ace23b01cab35047741035d4",
+  "ware_ops_algos_commit": "8be13bea24f626d5bdafe8b0ea291a3664ab1de4",
+  "kpis": {
+    "makespan": 553993.5560707242,
+    "mean_order_completion_time": 13195.411003009223,
+    "num_tours": 1414,
+    "num_orders_completed": 1414,
+    "avg_tour_makespan": 1241.3007271567183,
+    "avg_batch_size": 1.0,
+    "orders_per_hour": 8.921135646687697,
+    "tours_per_hour": 8.921135646687697,
+    "distance_by_picker": {
+      "digest": "bd7bef3c5dba83e91bfac656b303c53fa8c28d59add2954fcbb0c25c458a7654",
+      "size": 21
+    },
+    "idle_time_by_picker": {
+      "digest": "4ed7a998b9fa2af6cd2c5ce6409e40df1c142da93fb5aa81f9fe1e0e3f6bd312",
+      "size": 30
+    },
+    "busy_time_by_picker": {
+      "digest": "e02081056241d1c02afe72ccf0252c803a1866a3fa16c7ddaa6ab11244f2ce7a",
+      "size": 30
+    },
+    "absent_time_by_picker": {
+      "digest": "99eff1d8213527166aa0588d91824e07e14618b33ca0e1aec41238e5e636195f",
+      "size": 30
+    },
+    "total_distance": 885365700.0,
+    "total_delayed": 0,
+    "dock_utilization": {
+      "digest": "fa3c1ed0e6180b38123059ed684b3881f9fb920dca7029d2bf54c8783da535c1",
+      "size": 1414
+    },
+    "total_tour_times": 1755199.2281995995,
+    "picks_per_hour": 397.38170347003154,
+    "total_processing_time": 1755199.2281995995
+  },
+  "decisions": {
+    "decisions": 1423,
+    "pipeline_counts": {
+      "0:PlanCandidateEndpoint_SchedulingPlanCa_4287d82217_plan_candidate": 1423
+    }
+  },
+  "committed_tours": [
+    {
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "count": 0
+    }
+  ],
+  "trace_digest": "9a9afea0342751174a4037373bd6ea2710d3a344b89f09b47c2602d288fba37b",
+  "event_count": 201527,
+  "violations": {},
+  "first_violations": {
+    "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "kpi_differences": [
+    {
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "count": 0
+    }
+  ],
+  "status": "consistent"
+}

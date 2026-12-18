@@ -1,620 +1,282 @@
-from ware_ops_algos.algorithms import AlgorithmSolution, SchedulingSolution, BatchingSolution
-from ware_ops_algos.domain_models import Resources, WarehouseInfoType, ResourceType, OrdersDomain, OrderType, Order, \
-    OrderPosition
+"""Project the selected operational state into a typed decision snapshot."""
 
-from casim.domain_objects.sim_domain import SimWarehouseDomain, DynamicInfo
-from casim.domain_objects.tour_model import TourStates
+from __future__ import annotations
+
+from copy import deepcopy
+
+from ware_ops_algos.algorithms import RoutingOrigin
+from ware_ops_algos.domain_models import (
+    Order, OrderPosition, OrdersDomain, OrderType, ResourceType, Resources,
+)
+from casim.planning import (
+    Accepts, PHYSICAL, PlanView, ResourceFacts, RevisionScope, StateInformation,
+    TourProgress, TourStates, TourView,
+    check_scope, next_tour_start,
+)
+from casim.planning.lifecycle import TimeAttribute
+
+from casim.domain_objects.sim_domain import (
+    DecisionContext, DecisionMemory, DynamicInfo, SimWarehouseDomain,
+)
 from casim.state import State
 
 
 class StateAdapter:
-    def __init__(self):
-        pass
+    """Expose only the plan facts configured for one decision."""
 
-    def transform_state(self, state: State, problem: str):
-        pass
+    def __init__(self, state_information: StateInformation,
+                 scope: RevisionScope):
+        self.state_information = state_information
+        self.scope = scope
+        # tour_id -> (live batch, live route, their detached copies)
+        self._detached: dict[int, tuple] = {}
+        # order_id -> (live order, its detached copy)
+        self._detached_orders: dict[int, tuple] = {}
+        self._detached_information: tuple | None = None
+        self._order_revision = 0
+        forbidden = check_scope(state_information, scope)
+        if forbidden:
+            status = forbidden[0]
+            raise ValueError(
+                f"state_information.tours includes {status.value}: scope gives "
+                f"{scope.accepts(status).value}, physical bound is "
+                f"{PHYSICAL[status].value}"
+            )
 
-    def cleanup_state(self, state: State, solution: AlgorithmSolution):
-        pass
+    def transform_state(self, state: State, decision: str,
+                        problem_class: str) -> SimWarehouseDomain:
+        """Build one detached snapshot from manager accessors."""
+        info = self.state_information
+        now = state.current_time
+        buffered = state.order_manager.get_order_buffer() if info.orders else []
+        pick_lists = (state.order_manager.get_pick_list_buffer()
+                      if info.pick_lists else [])
+        tours = [tour for tour in state.tour_manager.get_all_tours()
+                 if tour.status in info.tours]
+        if info.window is not None:
+            end = now + info.window.horizon_s
+            if info.window.by is TimeAttribute.DUE_DATE:
+                buffered = [order for order in buffered
+                            if order.due_date is not None and order.due_date <= end]
+                pick_lists = [batch for batch in pick_lists
+                              if batch.earliest_due_date <= end]
+            if info.window.by is TimeAttribute.START_TIME:
+                tours = [tour for tour in tours
+                         if tour.planned_start is None or now <= tour.planned_start <= end]
 
+        manager = state.resource_manager
+        selected = [resource for resource in manager.get_resources().resources
+                    if manager.resource_status(resource.id, state.tour_manager)
+                    in info.resources]
 
-class HennWaitingAdapter(StateAdapter):
-    def __init__(self):
-        super().__init__()
-        self.state_snapshot = None
-
-    def transform_state(self, state: State, problem: str):
-        buffered_orders = state.order_manager.get_order_buffer()
-
-        active_or_scheduled_tours = []
-        all_tours = state.tour_manager.all_tours
-        for tour_id, tour in all_tours.items():
-            if tour.status in [TourStates.SCHEDULED,
-                               TourStates.PENDING,
-                               TourStates.ASSIGNED]:
-                active_or_scheduled_tours.append(tour)
-
-        # collect raw orders from unstarted tours
-        for t in active_or_scheduled_tours:
-            for oid in t.order_numbers:
-                order = state.order_manager.get_order_from_history(oid)
-                buffered_orders.append(order)
-        # orders to be considered -> newly arrived + orders from pending tours
-        orders = OrdersDomain(tpe=OrderType.STANDARD, orders=buffered_orders)
-        for o in buffered_orders:
-            assert isinstance(o, Order)
-
-        layout = state.layout_manager.get_layout()
-
-        warehouse_info = DynamicInfo(
-            tpe=WarehouseInfoType.ONLINE,
-            time=state.current_time,
-            congestion_rate=None,
-            current_picker=None,
-            buffered_batches=None,
-            active_tours=None,
-            done=state.done_flag,
-            n_staged_pallets=0
+        tour_views = tuple(self._tour_view(state, tour) for tour in tours)
+        residual = self._residual_orders(state, tours, tour_views)
+        # A resource is free when it can begin its next tour: after what is left
+        # of its current tour at expected times and the breaks it asked for, or
+        # at the end of its break; now if the state knows no such time; then
+        # after the other committed tours the decision must keep, in queue order
+        # with their planned durations (not their stored planned times, which
+        # the engine projected from the current tour's planned end). A tour it
+        # may rebuild is planned again and holds no time (C14, C19, C21:
+        # casim.planning.availability).
+        views_by_id = {view.tour_id: view for view in tour_views}
+        available_from = {}
+        for resource in selected:
+            current = state.tour_manager.current_tour(resource.id)
+            current_view = None
+            if current is not None:
+                current_view = views_by_id.get(current) or self._tour_view(
+                    state, state.tour_manager.get_tour(current))
+            present, return_at, breaks = manager.presence(resource.id)
+            facts = ResourceFacts(resource_id=resource.id, current_tour=current_view,
+                                  present=present, return_at=return_at,
+                                  requested_breaks=breaks)
+            queue = {tour_id: index for index, tour_id
+                     in enumerate(state.tour_manager.queue(resource.id))}
+            kept = sorted((view for view in tour_views
+                           if view.picker_id == resource.id
+                           and view.status in (TourStates.SCHEDULED, TourStates.PENDING,
+                                               TourStates.STARTED)
+                           and view.accepts is not Accepts.REBUILD),
+                          key=lambda view: queue.get(view.tour_id, -1))
+            available_from[resource.id] = next_tour_start(now, facts, resource, kept)
+        plan = PlanView(
+            time=now, order_buffer=tuple(buffered),
+            pick_list_buffer=tuple(pick_lists), tours=tour_views,
+            available_from=available_from,
         )
-        resources = state.resource_manager.get_resources()
-        dynamic_resources_list = []
-        for r in resources.resources:
-            if not r.occupied:
-                dynamic_resources_list.append(r)
-
-        dynamic_resources = Resources(ResourceType.HUMAN, dynamic_resources_list)
-
-        dynamic_information = SimWarehouseDomain(
-            problem_class=problem,
-            objective=state.active_objective,
-            layout=layout,
-            orders=orders,
-            resources=dynamic_resources,
+        dynamic = DynamicInfo(
+            context=DecisionContext(
+                decision=decision, cause=(), reconsider=(),
+                input_closed=state.done_flag, solve=True,
+            ),
+            plan=plan,
+            memory=DecisionMemory(
+                last_information_version=state.last_solved_information_version.get(
+                    decision, -1),
+                current_information_version=state.information_version,
+                waiting=state.decision_waiting.get(decision, False),
+                reconsider_at=state.decision_reconsider_at.get(decision),
+            ),
+        )
+        snapshot = SimWarehouseDomain(
+            problem_class=problem_class, objective=state.active_objective,
+            layout=state.layout_manager.get_layout(),
+            orders=OrdersDomain(tpe=OrderType.STANDARD,
+                                orders=[*buffered, *residual]),
+            resources=Resources(ResourceType.HUMAN, selected),
             articles=state.storage_manager.get_articles(),
             storage=state.get_storage(),
-            dynamic_warehouse_info=warehouse_info
+            warehouse_info=state.warehouse_info,
+            information=state.information,
+            dock=state.dock_manager.dock,
+            dynamic_warehouse_info=dynamic,
         )
-        self.state_snapshot = dynamic_information
-        return dynamic_information
+        return deepcopy(snapshot, self._copy_memo(snapshot, tours,
+                                                  state.order_revision))
 
-    def cleanup_state(self, state: State, solution: SchedulingSolution):
-        input_orders = {}
-        for o in self.state_snapshot.orders.orders:
-            input_orders[o.order_id] = o
+    def _copy_memo(self, snapshot, tours,
+                   order_revision: int) -> dict[int, object]:
+        """Seed the snapshot's deep copy with what need not be copied again.
 
+        The layout, the articles and the storage never change during a run
+        and are shared (``State._SHARED_FIELDS``). The planner information is copied once and the copy reused
+        while the state holds the same object. A tour's batch and route
+        change only by replacement or by an in-place change of a known order,
+        so each is copied once and the copy reused until the tour holds
+        another object or the state's order revision changes; an order
+        likewise. The snapshot stays detached from live state.
+        """
+        memo = {id(snapshot.layout): snapshot.layout,
+                id(snapshot.articles): snapshot.articles,
+                id(snapshot.storage): snapshot.storage}
+        information = snapshot.information
+        if information is not None:
+            if (self._detached_information is None
+                    or self._detached_information[0] is not information):
+                self._detached_information = (information, deepcopy(information))
+            memo[id(information)] = self._detached_information[1]
+        if self._order_revision != order_revision:
+            # Known orders changed in place (a due date): copy them afresh.
+            self._detached.clear()
+            self._detached_orders.clear()
+            self._order_revision = order_revision
+        for order in snapshot.orders.orders:
+            cached = self._detached_orders.get(order.order_id)
+            if cached is None or cached[0] is not order:
+                cached = (order, deepcopy(order))
+                self._detached_orders[order.order_id] = cached
+            memo[id(order)] = cached[1]
+        for tour in tours:
+            cached = self._detached.get(tour.tour_id)
+            if cached is None or cached[0] is not tour.batch or cached[1] is not tour.route:
+                cached = (tour.batch, tour.route, *deepcopy((tour.batch, tour.route)))
+                self._detached[tour.tour_id] = cached
+            for live, copied in ((cached[0], cached[2]), (cached[1], cached[3])):
+                if live is not None:
+                    memo[id(live)] = copied
+        return memo
+
+    def full_plan_view(self, state: State) -> PlanView:
+        """Project the complete plan for optional independent auditing."""
+        return PlanView(
+            time=state.current_time,
+            order_buffer=tuple(state.order_manager.get_order_buffer()),
+            pick_list_buffer=tuple(state.order_manager.get_pick_list_buffer()),
+            tours=tuple(self._tour_view(state, tour)
+                        for tour in state.tour_manager.get_all_tours()),
+        )
+
+    def _tour_view(self, state: State, tour) -> TourView:
+        status = TourStates(tour.status)
+        picker_id = tour.assigned_resource
+        picker = (state.resource_manager.get_resource(picker_id)
+                  if picker_id is not None else None)
+        # The edge walked now, also inside a multi-edge leg (travel: pick).
+        edge = tour.edge_at(state.current_time)
+        offset = edge[0] if edge is not None else 0
+        traveling = edge is not None and state.current_time < edge[4]
+        edge_in_progress = edge is not None
+        if traveling:
+            _, _, destination, start, end, distance = edge
+            duration = end - start
+            fraction = (1.0 if duration == 0 else
+                        (state.current_time - start) / duration)
+            origin = RoutingOrigin(
+                position=tour.position_at(state.current_time),
+                edge_destination=destination.position,
+                distance_to_destination=distance * (1.0 - fraction),
+            )
+        else:
+            position = (tour.position_at(state.current_time)
+                        if status is TourStates.STARTED
+                        else tour.annotated_route[0].position)
+            origin = RoutingOrigin(position=position)
+        pinned_end = tour.cursor + offset + int(edge_in_progress)
+        started = status in (TourStates.STARTED, TourStates.DONE)
+        remaining_distance, remaining_picks = None, ()
+        if started:
+            # The pick in progress counts through picking_until, not as a remaining pick.
+            picks = list(tour.remaining_picks)
+            if tour.picking_until is not None:
+                in_progress = tour.pick_at(tour.current_node().position)
+                picks = [pick for pick in picks if pick is not in_progress]
+            remaining_picks = tuple(picks)
+            # The walk still ahead, edge by edge as execution walks it (TravelEvent).
+            route_nodes = tour.annotated_route
+            remaining_distance = origin.distance_to_destination if traveling else 0.0
+            for node in range(pinned_end, len(route_nodes) - 1):
+                remaining_distance += state.layout_manager.get_distance(
+                    route_nodes[node], route_nodes[node + 1])
+        progress = TourProgress(
+            active_order_ids=frozenset(pick.order_number
+                                       for pick in tour.remaining_picks),
+            cursor=tour.cursor + offset,
+            pinned_prefix=tour.pinned_prefix(edge_in_progress, offset),
+            remaining_route=tuple(node.position for node in
+                                  tour.annotated_route[pinned_end:]),
+            routing_origin=origin,
+            occupied_bins=len(set(tour.cart_bins.values())),
+            picking_until=tour.picking_until,
+            remaining_picks=remaining_picks,
+            remaining_distance=remaining_distance,
+        ) if started else None
+        return TourView(
+            tour_id=tour.tour_id, picker_id=picker_id, status=status,
+            accepts=self.scope.accepts(status),
+            batch=tour.batch, route=tour.route,
+            start_time=tour.planned_start, end_time=tour.planned_end,
+            earliest_start=tour.earliest_start,
+            processing_time=tour.processing_time,
+            pick_cart=picker.pick_cart if picker else None,
+            picker=picker,
+            progress=progress,
+        )
+
+    @staticmethod
+    def _residual_orders(state: State, tours,
+                         views: tuple[TourView, ...]) -> list[Order]:
         orders = []
-        for j in solution.jobs:
-            for o_id in j.route.batch.order_numbers:
-                orders.append(input_orders[o_id])
-            state.add_sequencing_to_planning_state(j)
-        state.order_manager.clear_order_buffer(orders)
-        print(f"Garbage Collected {len(orders)} orders")
-
-
-class OrderWindowAdapter(StateAdapter):
-    def __init__(self):
-        super().__init__()
-        self.state_snapshot = None
-
-    def transform_state(self, state: State, problem: str):
-        buffered_orders = state.order_manager.get_order_buffer()
-
-        orders = OrdersDomain(tpe=OrderType.STANDARD, orders=buffered_orders)
-
-        layout = state.layout_manager.get_layout()
-
-        warehouse_info = DynamicInfo(
-            tpe=WarehouseInfoType.ONLINE,
-            time=state.current_time,
-            congestion_rate=None,
-            current_picker=None,
-            buffered_batches=None,
-            active_tours=None,
-            done=state.done_flag,
-            n_staged_pallets=0
-        )
-        resources = state.resource_manager.get_resources()
-        dynamic_resources_list = []
-        for r in resources.resources:
-            if not r.occupied:
-                dynamic_resources_list.append(r)
-
-        dynamic_resources = Resources(ResourceType.HUMAN, dynamic_resources_list)
-
-        dynamic_information = SimWarehouseDomain(
-            problem_class=problem,
-            objective=state.active_objective,
-            layout=layout,
-            orders=orders,
-            resources=dynamic_resources,
-            articles=state.storage_manager.get_articles(),
-            storage=state.get_storage(),
-            dynamic_warehouse_info=warehouse_info
-        )
-        self.state_snapshot = dynamic_information
-        return dynamic_information
-
-    def cleanup_state(self, state: State, solution: SchedulingSolution):
-        input_orders = {}
-        for o in self.state_snapshot.orders.orders:
-            input_orders[o.order_id] = o
-
-        orders = []
-        for j in solution.jobs:
-            for o_id in j.route.batch.order_numbers:
-                orders.append(input_orders[o_id])
-            state.add_sequencing_to_planning_state(j)
-        state.order_manager.clear_order_buffer(orders)
-        print(f"Garbage Collected {len(orders)} orders")
-
-
-
-class ORSPAdapter(StateAdapter):
-    def __init__(self):
-        super().__init__()
-        self.orders = None
-        self.selected_picker = None
-
-    def transform_state(self, state: State, problem: str):
-        layout = state.layout_manager.get_layout()
-        buffered_pls = state.order_manager.get_pick_list_buffer()
-        active_or_scheduled_tours = []
-        all_tours = state.tour_manager.all_tours
-        for tour_id, tour in all_tours.items():
-            if tour.status in [TourStates.STARTED,
-                               TourStates.SCHEDULED,
-                               TourStates.ASSIGNED]:
-                active_or_scheduled_tours.append(tour)
-        n_staged_pallets = 0
-        if hasattr(state, "dock_manager"):
-            n_staged_pallets = state.dock_manager.n_staged_pallets
-        warehouse_info = DynamicInfo(
-            tpe=WarehouseInfoType.ONLINE,
-            time=state.current_time,
-            congestion_rate=None,
-            current_picker=None,
-            buffered_batches=buffered_pls,
-            active_tours=active_or_scheduled_tours,
-            done=state.done_flag,
-            n_staged_pallets=n_staged_pallets,
-            is_break=state.is_break
-        )
-        resources = state.resource_manager.get_resources()
-        dynamic_resources_list = []
-        for r in resources.resources:
-            if not r.occupied and r.available:
-                dynamic_resources_list.append(r)
-
-        dynamic_resources = Resources(ResourceType.HUMAN, dynamic_resources_list)
-
-        dynamic_information = SimWarehouseDomain(
-            problem_class=problem,
-            objective=state.active_objective,
-            layout=layout,
-            orders=OrdersDomain(tpe=OrderType.STANDARD, orders=[]),
-            resources=dynamic_resources,
-            articles=state.storage_manager.get_articles(),
-            storage=state.get_storage(),
-            dynamic_warehouse_info=warehouse_info
-        )
-
-        return dynamic_information
-
-    def cleanup_state(self, state: State, solution: SchedulingSolution):
-        pls = []
-        for j in solution.jobs:
-            pls.append(j.job.route.batch)
-            state.add_sequencing_to_planning_state(j)
-        state.order_manager.clear_pick_list_buffer(pls)
-        # picker_id = solution.jobs[0].picker_id
-        # state.resource_manager.mark_picker_occupied(picker_id)
-        print(f"Garbage Collected {len(pls)} batches")
-
-class ReORSPAdapter(StateAdapter):
-    def __init__(self):
-        super().__init__()
-        self.orders = None
-        self.selected_picker = None
-
-    def transform_state(self, state: State, problem: str):
-        layout = state.layout_manager.get_layout()
-        buffered_pls = state.order_manager.get_pick_list_buffer()  ## this should contain stuff
-        scheduled_tours = []
-        batches = []
-        all_tours = state.tour_manager.all_tours
-        for tour_id, tour in all_tours.items():  # collect all unstarted unfinished tours, STARTED and PENDING are executed as planned
-            if tour.status not in [TourStates.STARTED,
-                                   TourStates.DONE,
-                                   TourStates.CANCELLED,
-                                   TourStates.PENDING]:
-                scheduled_tours.append(tour)
-                tour.status = TourStates.CANCELLED
-                buffered_pls.append(tour.batch)
-
-        n_staged_pallets = 0
-        if hasattr(state, "dock_manager"):
-            n_staged_pallets = state.dock_manager.n_staged_pallets
-        warehouse_info = DynamicInfo(
-            tpe=WarehouseInfoType.ONLINE,
-            time=state.current_time,
-            congestion_rate=None,
-            current_picker=None,
-            buffered_batches=buffered_pls,
-            active_tours=scheduled_tours,
-            done=state.done_flag,
-            n_staged_pallets=n_staged_pallets,
-            is_break=state.is_break
-        )
-        resources = state.resource_manager.get_resources()
-        dynamic_resources_list = []
-        for r in resources.resources:
-            if r.available:
-                dynamic_resources_list.append(r)
-
-        dynamic_resources = Resources(ResourceType.HUMAN, dynamic_resources_list)
-
-        dynamic_information = SimWarehouseDomain(
-            problem_class=problem,
-            objective=state.active_objective,
-            layout=layout,
-            orders=OrdersDomain(tpe=OrderType.STANDARD, orders=[]),
-            resources=dynamic_resources,
-            articles=state.storage_manager.get_articles(),
-            storage=state.get_storage(),
-            dynamic_warehouse_info=warehouse_info
-        )
-
-        return dynamic_information
-
-    def cleanup_state(self, state: State, solution: SchedulingSolution):
-        pls = []
-        for j in solution.jobs:
-            pls.append(j.job.route.batch)
-            state.add_sequencing_to_planning_state(j)
-        state.order_manager.clear_pick_list_buffer(pls)
-        # picker_id = solution.jobs[0].picker_id
-        # state.resource_manager.mark_picker_occupied(picker_id)
-        print(f"Garbage Collected {len(pls)} batches")
-
-class OBPAdapter(StateAdapter):
-    def __init__(self):
-        super().__init__()
-        self.orders = None
-        self.selected_picker = None
-
-    def transform_state(self, state: State, problem: str):
-        buffered_orders = state.order_manager.get_order_buffer()
-        orders = OrdersDomain(tpe=OrderType.STANDARD, orders=buffered_orders)
-
-        layout = state.layout_manager.get_layout()
-        warehouse_info = DynamicInfo(
-            tpe=WarehouseInfoType.ONLINE,
-            time=state.current_time,
-            congestion_rate=None,
-            current_picker=None,
-            buffered_batches=None,
-            active_tours=None,
-            done=state.done_flag,
-            n_staged_pallets=0
-        )
-        resources = state.resource_manager.get_resources()
-        dynamic_resources_list = []
-        for r in resources.resources:
-            # if not r.occupied:
-            dynamic_resources_list.append(r)
-
-        dynamic_resources = Resources(ResourceType.HUMAN, dynamic_resources_list)
-
-        dynamic_information = SimWarehouseDomain(
-            problem_class=problem,
-            objective=state.active_objective,
-            layout=layout,
-            orders=orders,
-            resources=dynamic_resources,
-            articles=state.storage_manager.get_articles(),
-            storage=state.get_storage(),
-            dynamic_warehouse_info=warehouse_info
-        )
-
-        return dynamic_information
-
-    def cleanup_state(self, state: State, solution: BatchingSolution):
-        orders = [o for b in solution.batches for o in b.orders]
-        state.order_manager.clear_order_buffer(orders)
-        for b in solution.batches:
-            state.add_pick_list_to_planning_state(b)
-
-
-class OSBPAdapter(StateAdapter):
-    def __init__(self):
-        super().__init__()
-        self.orders = None
-        self.selected_picker = None
-
-    def transform_state(self, state: State, problem: str):
-        buffered_orders = state.order_manager.get_order_buffer()
-        orders = OrdersDomain(tpe=OrderType.STANDARD, orders=buffered_orders)
-
-        layout = state.layout_manager.get_layout()
-        warehouse_info = DynamicInfo(
-            tpe=WarehouseInfoType.ONLINE,
-            time=state.current_time,
-            congestion_rate=None,
-            current_picker=None,
-            buffered_batches=None,
-            active_tours=None,
-            done=state.done_flag,
-            n_staged_pallets=0
-        )
-        resources = state.resource_manager.get_resources()
-        dynamic_resources_list = []
-        for r in resources.resources:
-            # if not r.occupied:
-            dynamic_resources_list.append(r)
-
-        dynamic_resources = Resources(ResourceType.HUMAN, dynamic_resources_list)
-
-        dynamic_information = SimWarehouseDomain(
-            problem_class=problem,
-            objective=state.active_objective,
-            layout=layout,
-            orders=orders,
-            resources=dynamic_resources,
-            articles=state.storage_manager.get_articles(),
-            storage=state.get_storage(),
-            dynamic_warehouse_info=warehouse_info
-        )
-
-        return dynamic_information
-
-    def cleanup_state(self, state: State, solution: BatchingSolution):
-        parent_ids = {
-            o.parent_order_id or o.order_id
-            for b in solution.batches
-            for o in b.orders
-        }
-        state.order_manager.clear_order_buffer_by_ids(parent_ids)
-        for b in solution.batches:
-            state.add_pick_list_to_planning_state(b)
-        split_orders = [
-            Order(
-                order_id=o.order_id,
-                parent_order_id=o.parent_order_id,
-                order_date=o.order_date,
-                due_date=o.due_date,
-                order_positions=[
-                    OrderPosition(
-                        order_number=o.order_id,
-                        article_id=pp.article_id,
-                        article_name=pp.article_id,
-                        amount=pp.amount,
-                    )
-                ],
-            )
-            for b in solution.batches
-            for o in b.orders
-            for pp in o.pick_positions
-        ]
-        for order in split_orders:
-            state.order_manager.add_order_to_buffer(order)
-            state.order_manager.clear_order_buffer([order])
-
-        print(f"Garbage Collected {len(parent_ids)} orders")
-
-
-class ReOSBPAdapter(StateAdapter):
-    def __init__(self):
-        super().__init__()
-        self.orders = None
-
-    def transform_state(self, state: State, problem: str):
-        buffered_orders = state.order_manager.get_order_buffer()
-        orders = OrdersDomain(tpe=OrderType.STANDARD, orders=buffered_orders)
-
-        layout = state.layout_manager.get_layout()
-        warehouse_info = DynamicInfo(
-            tpe=WarehouseInfoType.ONLINE,
-            time=state.current_time,
-            congestion_rate=None,
-            current_picker=None,
-            buffered_batches=None,
-            active_tours=None,
-            done=state.done_flag,
-            n_staged_pallets=0
-        )
-        resources = state.resource_manager.get_resources()
-        dynamic_resources_list = []
-        for r in resources.resources:
-            # if not r.occupied:
-            if r.available:
-                dynamic_resources_list.append(r)
-
-        dynamic_resources = Resources(ResourceType.HUMAN, dynamic_resources_list)
-
-        dynamic_information = SimWarehouseDomain(
-            problem_class=problem,
-            objective=state.active_objective,
-            layout=layout,
-            orders=orders,
-            resources=dynamic_resources,
-            articles=state.storage_manager.get_articles(),
-            storage=state.get_storage(),
-            dynamic_warehouse_info=warehouse_info
-        )
-
-        return dynamic_information
-
-    def cleanup_state(self, state: State, solution: BatchingSolution):
-        parent_ids = {
-            o.parent_order_id or o.order_id
-            for b in solution.batches
-            for o in b.orders
-        }
-        state.order_manager.clear_order_buffer_by_ids(parent_ids)
-        for b in solution.batches:
-            state.add_pick_list_to_planning_state(b)
-        split_orders = [
-            Order(
-                order_id=o.order_id,
-                parent_order_id=o.parent_order_id,
-                order_date=o.order_date,
-                due_date=o.due_date,
-                order_positions=[
-                    OrderPosition(
-                        order_number=o.order_id,
-                        article_id=pp.article_id,
-                        article_name=pp.article_id,
-                        amount=pp.amount,
-                    )
-                ],
-            )
-            for b in solution.batches
-            for o in b.orders
-            for pp in o.pick_positions
-        ]
-        for order in split_orders:
-            state.order_manager.add_order_to_buffer(order)
-            state.order_manager.clear_order_buffer([order])
-
-        print(f"Garbage Collected {len(parent_ids)} orders")
-
-
-class RLORSPAdapter(StateAdapter):
-    def __init__(self):
-        super().__init__()
-        self.orders = None
-        self.selected_picker = None
-
-    def transform_state(self, state: State, problem: str):
-        layout = state.layout_manager.get_layout()
-        buffered_pls = state.order_manager.get_pick_list_buffer()[:1]
-        # sorted_pls = sorted(buffered_pls, key=lambda o: o.due_date)
-
-        active_or_scheduled_tours = []
-        all_tours = state.tour_manager.all_tours
-        for tour_id, tour in all_tours.items():
-            if tour.status in [TourStates.STARTED,
-                               TourStates.SCHEDULED,
-                               TourStates.ASSIGNED]:
-                active_or_scheduled_tours.append(tour)
-        n_staged_pallets = 0
-        if hasattr(state, "dock_manager"):
-            n_staged_pallets = state.dock_manager.n_staged_pallets
-        warehouse_info = DynamicInfo(
-            tpe=WarehouseInfoType.ONLINE,
-            time=state.current_time,
-            congestion_rate=None,
-            current_picker=None,
-            buffered_batches=buffered_pls,
-            active_tours=active_or_scheduled_tours,
-            done=state.done_flag,
-            n_staged_pallets=n_staged_pallets,
-            is_break=state.is_break
-        )
-        resources = state.resource_manager.get_resources()
-        dynamic_resources_list = []
-        for r in resources.resources:
-            if not r.occupied:
-                dynamic_resources_list.append(r)
-
-        dynamic_resources = Resources(ResourceType.HUMAN, dynamic_resources_list)
-
-        dynamic_information = SimWarehouseDomain(
-            problem_class=problem,
-            objective=state.active_objective,
-            layout=layout,
-            orders=OrdersDomain(tpe=OrderType.STANDARD, orders=[]),
-            resources=dynamic_resources,
-            articles=state.storage_manager.get_articles(),
-            storage=state.get_storage(),
-            dynamic_warehouse_info=warehouse_info
-        )
-
-        return dynamic_information
-
-    def cleanup_state(self, state: State, solution: SchedulingSolution):
-        pls = []
-        for j in solution.jobs:
-            pls.append(j.job.route.batch)
-            state.add_sequencing_to_planning_state(j)
-        state.order_manager.clear_pick_list_buffer(pls)
-        # picker_id = solution.jobs[0].picker_id
-        # state.resource_manager.mark_picker_occupied(picker_id)
-        print(f"Garbage Collected {len(pls)} batches")
-
-class RLOSBPAdapter(StateAdapter):
-    def __init__(self):
-        super().__init__()
-        self.orders = None
-        self.selected_picker = None
-
-    def transform_state(self, state: State, problem: str):
-        buffered_orders = state.order_manager.get_order_buffer()
-        sorted_orders = sorted(buffered_orders, key=lambda o: o.due_date)
-        orders = OrdersDomain(tpe=OrderType.STANDARD, orders=sorted_orders[:1])
-
-        layout = state.layout_manager.get_layout()
-        warehouse_info = DynamicInfo(
-            tpe=WarehouseInfoType.ONLINE,
-            time=state.current_time,
-            congestion_rate=None,
-            current_picker=None,
-            buffered_batches=None,
-            active_tours=None,
-            done=state.done_flag,
-            n_staged_pallets=0
-        )
-        resources = state.resource_manager.get_resources()
-        dynamic_resources_list = []
-        for r in resources.resources:
-            if not r.occupied:
-                dynamic_resources_list.append(r)
-
-        dynamic_resources = Resources(ResourceType.HUMAN, dynamic_resources_list)
-
-        dynamic_information = SimWarehouseDomain(
-            problem_class=problem,
-            objective=state.active_objective,
-            layout=layout,
-            orders=orders,
-            resources=dynamic_resources,
-            articles=state.storage_manager.get_articles(),
-            storage=state.get_storage(),
-            dynamic_warehouse_info=warehouse_info
-        )
-
-        return dynamic_information
-
-    def cleanup_state(self, state: State, solution: BatchingSolution):
-        parent_ids = {
-            o.parent_order_id or o.order_id
-            for b in solution.batches
-            for o in b.orders
-        }
-        state.order_manager.clear_order_buffer_by_ids(parent_ids)
-        for b in solution.batches:
-            state.add_pick_list_to_planning_state(b)
-        split_orders = [
-            Order(
-                order_id=o.order_id,
-                parent_order_id=o.parent_order_id,
-                order_date=o.order_date,
-                due_date=o.due_date,
-                order_positions=[
-                    OrderPosition(
-                        order_number=o.order_id,
-                        article_id=pp.article_id,
-                        article_name=pp.article_id,
-                        amount=pp.amount,
-                    )
-                ],
-            )
-            for b in solution.batches
-            for o in b.orders
-            for pp in o.pick_positions
-        ]
-        for order in split_orders:
-            state.order_manager.add_order_to_buffer(order)
-            state.order_manager.clear_order_buffer([order])
-
-        print(f"Garbage Collected {len(parent_ids)} orders")
+        for tour, view in zip(tours, views):
+            if view.accepts is Accepts.NONE:
+                continue
+            if tour.status in (TourStates.PLANNED, TourStates.SCHEDULED):
+                orders.extend(state.order_manager.get_order_from_history(order_id)
+                              for order_id in tour.order_numbers)
+                continue
+            if tour.status is not TourStates.STARTED:
+                continue
+            for order_id in tour.order_numbers:
+                picks = [pick for pick in tour.remaining_picks
+                         if pick.order_number == order_id]
+                if not picks:
+                    continue
+                known = state.order_manager.get_order_from_history(order_id)
+                orders.append(Order(
+                    order_id=order_id, order_date=known.order_date,
+                    due_date=known.due_date,
+                    order_positions=[OrderPosition(
+                        order_number=order_id, article_id=pick.article_id,
+                        amount=pick.amount) for pick in picks],
+                ))
+        return orders

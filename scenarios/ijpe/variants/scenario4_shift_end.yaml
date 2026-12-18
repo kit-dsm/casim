@@ -1,0 +1,14 @@
+# @package _global_
+# Scenario 4 with the moved orders due at the end of Wednesday's shift (14:30)
+# instead of 09:30 (the 10:00 departure less staging): a reading in which the
+# early-picked stores need not leave on Wednesday morning. Everything else as
+# scenario4. Full warehouse volume: scenario4_shift_end_full.
+defaults:
+  - scenario4
+  - _self_
+
+source:
+  disruptions:
+    scenario4:
+      departure: null
+      due: "2026-04-15 14:30"

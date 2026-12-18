@@ -1,0 +1,194 @@
+{
+  "name": "working__C__30__45__SShape__SAV__0__conditioned",
+  "stream_closure": "announced_at_480",
+  "command": ".venv\\Scripts\\python.exe -m casim run scenarios\\henn2012 decisions=working cosy_repo=working_sshape_sav source.storage=C source.n_orders=30 source.capacity=45 source.replication=0 source.arrival_mode=conditioned --audit",
+  "casim_commit": "02353cb8ee90b14129580981691dfb6c394bbc0e",
+  "ware_ops_algos_commit": "c7950f4b15b53788e68f954ce594ce2e3dd88297",
+  "kpis": {
+    "makespan": 29626.25,
+    "mean_order_completion_time": 2698.8085434592003,
+    "num_tours": 12,
+    "num_orders_completed": 30,
+    "avg_tour_makespan": 840.2083333333334,
+    "avg_batch_size": 2.5,
+    "orders_per_hour": 3.6454158052402854,
+    "tours_per_hour": 1.458166322096114,
+    "distance_by_picker": {
+      "0": 4754.0
+    },
+    "idle_time_by_picker": {
+      "0": 16687.094306755
+    },
+    "busy_time_by_picker": {
+      "0": 12242.5
+    },
+    "absent_time_by_picker": {
+      "0": 696.655693245
+    },
+    "total_distance": 4754.0,
+    "total_delayed": 0,
+    "dock_utilization": {
+      "2344.5613864899997": 1,
+      "6156.872232406": 2,
+      "7085.622232406": 3,
+      "10186.745719025": 4,
+      "11674.644011486": 5,
+      "16996.199226442": 6,
+      "18144.949226442": 7,
+      "19507.329496013997": 8,
+      "24112.930453254": 9,
+      "26265.819395497": 10,
+      "28267.158960539": 11,
+      "29626.25": 12
+    },
+    "total_tour_times": 10082.5,
+    "picks_per_hour": 50.30673811231594,
+    "total_processing_time": 10082.5
+  },
+  "decisions": {
+    "OBRSP": 45
+  },
+  "committed_tours": [
+    {
+      "tour_id": 1,
+      "picker_id": 0,
+      "order_ids": [
+        0
+      ],
+      "start": 1393.3113864899997,
+      "end": 2344.5613864899997
+    },
+    {
+      "tour_id": 2,
+      "picker_id": 0,
+      "order_ids": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "start": 5010.622232406,
+      "end": 6156.872232406
+    },
+    {
+      "tour_id": 3,
+      "picker_id": 0,
+      "order_ids": [
+        5,
+        6
+      ],
+      "start": 6156.872232406,
+      "end": 7085.622232406
+    },
+    {
+      "tour_id": 4,
+      "picker_id": 0,
+      "order_ids": [
+        7,
+        8,
+        9
+      ],
+      "start": 9062.995719025,
+      "end": 10186.745719025
+    },
+    {
+      "tour_id": 5,
+      "picker_id": 0,
+      "order_ids": [
+        10,
+        11,
+        12,
+        13
+      ],
+      "start": 10693.394011486,
+      "end": 11674.644011486
+    },
+    {
+      "tour_id": 6,
+      "picker_id": 0,
+      "order_ids": [
+        14,
+        15,
+        16
+      ],
+      "start": 15797.449226442,
+      "end": 16996.199226442
+    },
+    {
+      "tour_id": 8,
+      "picker_id": 0,
+      "order_ids": [
+        18,
+        19
+      ],
+      "start": 16996.199226442,
+      "end": 18144.949226442
+    },
+    {
+      "tour_id": 7,
+      "picker_id": 0,
+      "order_ids": [
+        17,
+        20
+      ],
+      "start": 18451.079496013997,
+      "end": 19507.329496013997
+    },
+    {
+      "tour_id": 9,
+      "picker_id": 0,
+      "order_ids": [
+        21,
+        22,
+        23
+      ],
+      "start": 23324.180453254,
+      "end": 24112.930453254
+    },
+    {
+      "tour_id": 10,
+      "picker_id": 0,
+      "order_ids": [
+        24,
+        25
+      ],
+      "start": 25212.069395497,
+      "end": 26265.819395497
+    },
+    {
+      "tour_id": 11,
+      "picker_id": 0,
+      "order_ids": [
+        26,
+        27,
+        28
+      ],
+      "start": 27228.408960539,
+      "end": 28267.158960539
+    },
+    {
+      "tour_id": 12,
+      "picker_id": 0,
+      "order_ids": [
+        29
+      ],
+      "start": 28800,
+      "end": 29626.25
+    }
+  ],
+  "trace_digest": "6529a222ee6e3d5a44a7f0d63bd020de9994b10fd111d23cb8aad63de0a13e02",
+  "event_count": 9178,
+  "violations": {
+    "check_plan": {},
+    "check_progress": {},
+    "check_resources": {}
+  },
+  "first_violations": {
+    "check_plan": {},
+    "check_progress": {},
+    "check_resources": {}
+  },
+  "kpi_differences": {},
+  "status": "consistent",
+  "open_orders": {}
+}

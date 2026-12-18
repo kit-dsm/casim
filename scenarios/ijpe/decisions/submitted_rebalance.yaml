@@ -1,0 +1,150 @@
+# Push, replanning plus rebalancing: the submitted policy (submitted.yaml) and the
+# rebalancing of rebalance.yaml together, the strongest push policy. "batch" and
+# "plan" are those of submitted.yaml: the drafts of the orders that arrive, and the
+# shift-start plan (PickerArrival) that schedules every unstarted tour by EDD onto
+# the present pickers and commits it. At a disruption "replan_due" (TruckDisruption)
+# and "replan_arrival" (an order arriving during the shift) revise every unstarted
+# tour with the new due dates and drafts, as in submitted.yaml. "rebalance" runs the
+# same plan when a picker becomes idle while a tour is still waiting (PickerIdle,
+# NbrBatchesCondition), as in rebalance.yaml, so an idle picker takes over work queued
+# behind another. Against submitted: the value of rebalancing; against rebalance: the
+# value of reacting at a disruption; against edd: what committing the day still costs.
+#
+# Forecast start times: a committed tour starts as soon as its picker is free, so the
+# queue order is the plan (see submitted.yaml).
+batch:
+  problem_class: OBRSP
+  state_information:
+    orders: true
+    pick_lists: false
+    tours: [scheduled, pending, started]    # frozen; they set when each picker is free
+    resources: [idle, reserved, busy, leaving]
+  scope:
+    freeze_from: planned
+    frozen_accepts: none
+  start_times: forecast
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo: ${cosy_repo}
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.PlanOnlyPolicy
+  precedence: 0
+  triggers:
+  - OrderArrival
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrOrdersCondition
+    threshold: 1
+plan:
+  problem_class: ORSP
+  state_information:
+    orders: false
+    pick_lists: false
+    tours: [planned, scheduled, pending, started]
+    resources: [on_break, idle, reserved, busy, leaving]   # on a break: free at its return
+  scope:
+    freeze_from: pending
+    frozen_accepts: none
+  start_times: forecast
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo:
+      components:
+      - casim.pipelines.problem_based_template.InstanceLoader
+      - casim.pipelines.problem_based_template.OrdersProvider
+      - casim.pipelines.problem_based_template.PickListProvider
+      - casim.pipelines.subproblems.picker_routing.PlannedRoutes
+      - casim.pipelines.subproblems.scheduling.EDDScheduler
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.CommitAllPolicy
+  precedence: 10
+  triggers:
+  - PickerArrival
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrPickersCondition
+    threshold: 1
+replan_due:
+  problem_class: ORSP
+  state_information:
+    orders: false
+    pick_lists: false
+    tours: [planned, scheduled, pending, started]
+    resources: [on_break, idle, reserved, busy, leaving]   # on a break: free at its return
+  scope:
+    freeze_from: pending
+    frozen_accepts: none
+  start_times: forecast
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo:
+      components:
+      - casim.pipelines.problem_based_template.InstanceLoader
+      - casim.pipelines.problem_based_template.OrdersProvider
+      - casim.pipelines.problem_based_template.PickListProvider
+      - casim.pipelines.subproblems.picker_routing.PlannedRoutes
+      - casim.pipelines.subproblems.scheduling.EDDScheduler
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.CommitAllPolicy
+  precedence: 20
+  triggers:
+  - TruckDisruption
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrPickersCondition
+    threshold: 1
+replan_arrival:
+  problem_class: ORSP
+  state_information:
+    orders: false
+    pick_lists: false
+    tours: [planned, scheduled, pending, started]
+    resources: [on_break, idle, reserved, busy, leaving]   # on a break: free at its return
+  scope:
+    freeze_from: pending
+    frozen_accepts: none
+  start_times: forecast
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo:
+      components:
+      - casim.pipelines.problem_based_template.InstanceLoader
+      - casim.pipelines.problem_based_template.OrdersProvider
+      - casim.pipelines.problem_based_template.PickListProvider
+      - casim.pipelines.subproblems.picker_routing.PlannedRoutes
+      - casim.pipelines.subproblems.scheduling.EDDScheduler
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.CommitAllPolicy
+  precedence: 30
+  triggers:
+  - OrderArrival
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrPickersCondition
+    threshold: 1
+  - _target_: casim.simulation_engine.conditions.NbrOrdersCondition
+    threshold: 1                # a draft is waiting: not at the daily release, which "plan" commits first
+rebalance:
+  problem_class: ORSP
+  state_information:
+    orders: false
+    pick_lists: false
+    tours: [planned, scheduled, pending, started]
+    resources: [on_break, idle, reserved, busy, leaving]   # on a break: free at its return
+  scope:
+    freeze_from: pending
+    frozen_accepts: none
+  start_times: forecast
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo:
+      components:
+      - casim.pipelines.problem_based_template.InstanceLoader
+      - casim.pipelines.problem_based_template.OrdersProvider
+      - casim.pipelines.problem_based_template.PickListProvider
+      - casim.pipelines.subproblems.picker_routing.PlannedRoutes
+      - casim.pipelines.subproblems.scheduling.EDDScheduler
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.CommitAllPolicy
+  precedence: 40
+  triggers:
+  - PickerIdle
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrBatchesCondition
+    threshold: 1                # a committed or draft tour is left to move

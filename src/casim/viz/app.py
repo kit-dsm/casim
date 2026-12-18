@@ -2,10 +2,15 @@ import argparse
 import pickle
 from pathlib import Path
 
-import dash
 import networkx as nx
-import plotly.graph_objects as go
-from dash import Input, Output, Patch, State, ctx, dcc, html
+
+try:
+    import dash
+    import plotly.graph_objects as go
+    from dash import Input, Output, Patch, State, ctx, dcc, html
+except ImportError as error:
+    raise ImportError("casim.viz needs the optional extra 'viz' "
+                      "(uv sync --extra viz, or pip install casim[viz])") from error
 
 from casim.viz import kpis
 
@@ -41,13 +46,6 @@ def load_bundle(viz_dir: Path):
     with open(viz_dir / "static.pkl", "rb") as f:
         static = pickle.load(f)
     return events, static
-
-def picker_pos(p):
-    loc = p.current_location
-    if hasattr(loc, "position"):
-        loc = loc.position
-    return loc[0], loc[1]
-
 
 def build_figure(layout, storage, first_snapshot, colors):
     G = layout.layout_network.graph
@@ -243,7 +241,7 @@ def create_app(events, static):
             patched["data"][picker_idx[p["id"]]]["x"] = [x]
             patched["data"][picker_idx[p["id"]]]["y"] = [y]
 
-        event_label = f"{snap['event_type']} #{snap['event_id']:05d}"
+        event_label = snap.get("decision_summary") or f"{snap['event_type']} #{snap['event_id']:05d}"
         time_label = f"t = {snap['time']}"
         frame_label = f"{frame + 1} / {n}"
 

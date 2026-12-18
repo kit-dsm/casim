@@ -1,0 +1,74 @@
+{
+  "instance_set": "BahceciOencan",
+  "instance": "Pr_20_1_20_Store1_13",
+  "pipeline": "GIA+LSBatchingRROrderNrFiFo+RR",
+  "command": ".venv\\Scripts\\python.exe -m casim run scenarios\\casop_static data_card=bahceci_oencan source.instance_set=BahceciOencan source.instance='Pr_20_1_20_Store1_13' cosy_repo='GIA+LSBatchingRROrderNrFiFo+RR' --audit",
+  "casim_commit": "02353cb8ee90b14129580981691dfb6c394bbc0e",
+  "ware_ops_algos_commit": "c7950f4b15b53788e68f954ce594ce2e3dd88297",
+  "kpis": {
+    "makespan": 128.00000000000006,
+    "mean_order_completion_time": 128.00000000000006,
+    "num_tours": 1,
+    "num_orders_completed": 8,
+    "avg_tour_makespan": 128.00000000000006,
+    "avg_batch_size": 8.0,
+    "orders_per_hour": 224.99999999999991,
+    "tours_per_hour": 28.12499999999999,
+    "distance_by_picker": {
+      "0": 128.00000000000006
+    },
+    "idle_time_by_picker": {
+      "0": 0.0
+    },
+    "busy_time_by_picker": {
+      "0": 128.00000000000006
+    },
+    "absent_time_by_picker": {
+      "0": 0.0
+    },
+    "total_distance": 128.00000000000006,
+    "total_delayed": 0,
+    "dock_utilization": {
+      "128.00000000000006": 1
+    },
+    "total_tour_times": 128.00000000000006,
+    "picks_per_hour": 562.4999999999998,
+    "total_processing_time": 128.00000000000006
+  },
+  "decisions": {
+    "OBRSP": 1
+  },
+  "committed_tours": [
+    {
+      "tour_id": 1,
+      "picker_id": 0,
+      "order_ids": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "start": 0.0,
+      "end": 127.99999999999999
+    }
+  ],
+  "trace_digest": "68370ebd5faab44e716f513a50d606bbb627132d2bf208ba7ddc7883046b8281",
+  "event_count": 281,
+  "violations": {
+    "check_plan": {},
+    "check_progress": {},
+    "check_resources": {}
+  },
+  "first_violations": {
+    "check_plan": {},
+    "check_progress": {},
+    "check_resources": {}
+  },
+  "kpi_differences": {},
+  "status": "consistent",
+  "open_orders": {}
+}
