@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "casim"
+version = "0.1.0"
+description = "Discrete-event simulation framework for warehouse order fulfillment"
+requires-python = ">=3.11"
+dependencies = [
+    "ware_ops_algos",
+    "cosy-luigi",
+    "pandas>=2.2",
+    "numpy>=2.0",
+    "networkx>=3.2",
+    "hydra-core>=1.3",
+    "omegaconf>=2.3",
+    "gymnasium>=1.0",
+    "seaborn>=0.13",
+    "plotly>=5.20",
+    "dash>=2.15",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+]
+
+[tool.uv.sources]
+ware_ops_algos = { git = "https://github.com/kit-dsm/ware_ops_algos.git", rev = "wsc26-paper" }
+cosy-luigi = { url = "https://github.com/cls-python/cosy-luigi/releases/download/nightly/cosy_luigi-nightly.tar.gz" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
