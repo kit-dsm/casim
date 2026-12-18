@@ -46,6 +46,25 @@ def test_committed_schema_matches_config_model():
     assert actual == expected
 
 
+def test_rank_objective_changes_only_the_named_decision_ranker():
+    from casim.run import compose_scenario
+
+    scenario = Path(__file__).resolve().parents[1] / "scenarios" / "ijpe"
+    base = compose_scenario(scenario, ["decisions=select_F0_mean",
+                                       "data_card.objective=tardiness"])
+    late = compose_scenario(scenario, ["decisions=select_F0_late",
+                                       "data_card.objective=tardiness"])
+    base_setups = resolve(base, load_and_flatten_data_card(base.data_card))
+    late_setups = resolve(late, load_and_flatten_data_card(late.data_card))
+    assert late_setups["replan"].ranker.objective == "late_orders_then_tardiness"
+    for decision in ("batch", "shift_start"):
+        assert late_setups[decision].ranker.objective == "tardiness"
+    for decision in base_setups:
+        before = base_setups[decision].solver.components()
+        after = late_setups[decision].solver.components()
+        assert before == after
+
+
 def test_problem_class_is_declared_independently_of_decision_name(tmp_path):
     cfg = _config(tmp_path)
     OmegaConf.set_struct(cfg.decisions, False)

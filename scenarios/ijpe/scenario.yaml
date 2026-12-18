@@ -42,7 +42,7 @@ source:
     seed: 0
     first_setup_s: 215.0
     line_scale: 1.0                     # sensitivity: realized line times x scale, planning unchanged
-    setup_by: order                     # a tour's setup drawn per order: the same under every policy (C20)
+    setup_by: order                     # a tour's setup drawn per order: the same under every policy
     process: drawn                      # expected: no drawn times, every forecast exact (a reference)
     belief: null                        # the planner's belief of the process times (a fit), for redraw
     redraw: {at: null, seed: null}      # from at, future times redrawn from belief with seed (rollouts)

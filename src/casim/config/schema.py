@@ -39,6 +39,8 @@ class DecisionConfig(StrictModel):
     scope: RevisionScope
     commitment_policy: Policy | None = None
     change_penalty: float = Field(default=0.0, ge=0)
+    rank_objective: Literal["distance", "makespan", "mean_order_completion_time",
+                            "tardiness", "late_orders", "late_orders_then_tardiness"] | None = None
     precedence: int | None = Field(default=None, ge=0)
     # binding: a committed tour's scheduled start is its earliest start (a
     # timetable); forecast: no earliest start, the next tour starts as soon as

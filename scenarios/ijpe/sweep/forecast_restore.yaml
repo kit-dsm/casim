@@ -1,0 +1,7 @@
+# Check of the checkpoint (readiness forecast): label runs of forecast_request, main case,
+# continued from their checkpoint at the request without a redraw and to the label's end
+# (Thursday 15:30). Every run must equal its label run: same orders, tours and picks.
+case:
+  realistic: {start_from: '\${scenario_dir}/outputs/forecast_request/case=realistic,seed=\${source.times.seed}/checkpoint.pkl'}
+until: 487800
+source.times.seed: [0, 1, 2, 3, 4]

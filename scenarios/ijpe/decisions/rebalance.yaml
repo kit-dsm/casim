@@ -13,11 +13,7 @@
 # committing the day instead of the next tour.
 #
 # Forecast start times: a committed tour starts as soon as its picker is free,
-# so the queue order is the plan. A decision that may rebuild scheduled tours
-# still counts their old planned ends in the pickers' availability
-# (StateAdapter.available_from), so the rebuilt tours are planned after the old
-# queue; with forecast start times this moves no start, it only changes which
-# picker the scheduler prefers.
+# so the queue order is the plan.
 batch:
   problem_class: OBRSP
   state_information:

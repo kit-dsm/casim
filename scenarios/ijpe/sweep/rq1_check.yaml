@@ -1,0 +1,9 @@
+# Provenance check of the policy runs (sweeps part2 and replan_rebalance): the six
+# policies on the undisturbed week and S2 at full volume, seeds 0 and 1, with the
+# current code. Every trace digest must equal that of the run in part2 or
+# replan_rebalance.
+scenario:
+  base: {}
+  S2_full: {variants: scenario2_full}
+decisions: [edd, submitted, submitted_rebalance, no_reaction, rolling, append_only]
+source.times.seed: [0, 1]

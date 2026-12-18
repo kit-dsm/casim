@@ -1,0 +1,9 @@
+# Smoke test of select_common before the sweep, run with --audit: the four
+# configurations on the undisturbed week, S2 and S2+S4 at full volume, seed 0.
+scenario:
+  base: {}
+  S2_full: {variants: scenario2_full}
+  S24_full: {variants: scenario2_and_4_full}
+decisions: [edd_F0, edd_spt_F0, giveup_F0, select_F0_mean]
+data_card.objective: tardiness
+source.times.seed: 0

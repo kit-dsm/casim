@@ -104,7 +104,7 @@ def test_thursday_stores_of_the_ten_oclock_slot_move_to_wednesday(plain):
     before, after = _arrivals(plain[1]), _arrivals(events)
     assert all(THURSDAY <= before[i].time < THURSDAY + DAY for i in moved)
     assert {(after[i].time, after[i].order.due_date) for i in moved} == {
-        (WEDNESDAY + 6.5 * H, WEDNESDAY + 9.5 * H)}
+        (WEDNESDAY + 6.5 * H, THURSDAY + 9.5 * H)}
     assert set(after) == set(before)
     _whole_stores_of_the_slot(moved, "S4")
 
@@ -121,7 +121,7 @@ def test_moved_orders_due_at_the_shift_end_differ_only_in_their_deadline(variant
     after, before = _arrivals(events), _arrivals(reference_events)
     ids = set(moved.affected_order_ids)
     assert {after[i].order.due_date for i in ids} == {WEDNESDAY + 14.5 * H}
-    assert {before[i].order.due_date for i in ids} == {WEDNESDAY + 9.5 * H}
+    assert {before[i].order.due_date for i in ids} == {THURSDAY + 9.5 * H}
     assert all(after[i].time == before[i].time for i in after)
     assert all(after[i].order.due_date == before[i].order.due_date
                for i in after if i not in ids)

@@ -1,0 +1,8 @@
+# Controlled RQ2 comparison: only the replan rank objective changes.
+scenario:
+  S2_full: {variants: scenario2_full}
+  S4_full: {variants: scenario4_full}
+  S24_full: {variants: scenario2_and_4_full}
+decisions: select_F0_late
+data_card.objective: tardiness
+source.times.seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]

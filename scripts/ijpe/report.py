@@ -25,6 +25,7 @@ and figures to ``scenarios/ijpe/outputs/report/figures/``:
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -1289,6 +1290,81 @@ def push() -> None:
     print(effects.to_string(index=False))
 
 
+# The policies of the manuscript's policy comparison (Append only in its appendix); REB is
+# not part of it (its runs stay in part2).
+KPI_POLICIES = {"NOR": "No reaction", "SUB": "Replan", "SR": "Replan + rebalance",
+                "ROL": "Rolling", "EDD": "EDD pull", "APP": "Append only"}
+
+
+def policy_kpis() -> None:
+    """Every scenario KPI per policy, case and seed, from the facts of sweeps part2 and
+    replan_rebalance (setting main), and their means with the paired contrasts to EDD pull.
+
+    Per run: orders late and minutes late within the shift (shift-bounded), orders open
+    and late, orders handed over; picker-hours idle while a committed tour waits in another
+    picker's queue; the tour time over the rostered shift time with breaks
+    (``busy_shift``) and without (``busy_net``). Per disrupted run, against the undisturbed
+    run of the same policy and seed (``paired``): affected orders, their on-time share and
+    minutes late, and the net change of late and handed-over unaffected orders."""
+    events = {name: request(case) for name, case in sweep("part2")["scenario"].items()
+              if name != "base"}
+    frame = cases_of(pd.concat([runs("part2"), runs("replan_rebalance").assign(
+        decisions="submitted_rebalance")]).assign(setting="main"))
+    frame = frame[frame["policy"].isin(KPI_POLICIES)].reset_index(drop=True)
+    base = frame[frame["scenario"] == "base"].set_index(["policy", "seed"])["path"]
+    picker_days = int(sum(SOURCE.roster.pickers))
+    shift_h = SHIFT_END_H - SHIFT_START_H
+    rows = []
+    for r in frame.itertuples():
+        absolute = absolute_measures(r.path)
+        tours = pd.read_csv(r.path / "facts" / "tours.csv").query("status == 'done'")
+        busy_h = float((tours["end"] - tours["start"]).sum()) / 3600
+        trace = json.loads((r.path / "trace.json").read_text())
+        row = {"policy": r.policy, "name": KPI_POLICIES[r.policy], "scenario": r.scenario,
+               "volume": r.volume, "seed": r.seed,
+               "run_dir": r.path.relative_to(OUTPUTS).as_posix(),
+               "trace_digest": trace["trace_digest"],
+               "late_shift": absolute["late_shift"], "tard_shift_min": absolute["J_shift"],
+               "open_late": absolute["open_late"], "handed_over": absolute["handed_over"],
+               "idle_while_waiting_h": absolute["idle_while_waiting_min"] / 60,
+               "busy_shift": busy_h / (picker_days * shift_h),
+               "busy_net": busy_h / (picker_days * (shift_h - BREAKS_H))}
+        if r.scenario != "base":
+            q = paired(r, base[(r.policy, r.seed)], events[r.scenario],
+                       present(SOURCE.roster, events[r.scenario]))
+            row.update({"affected": q["affected"], "aff_on_time": q["aff_on_time"],
+                        "aff_late": q["aff_late"], "aff_tard_min": q["aff_tard_min"],
+                        "d_unaff_late": q["d_unaff_late_in"] + q["d_unaff_late_out"],
+                        "d_unaff_late_in": q["d_unaff_late_in"],
+                        "d_unaff_handed_over": q["d_unaff_handed_over"]})
+        rows.append(row)
+    table = pd.DataFrame(rows)
+    _write(table, "policy_kpis_runs", index=False)
+    measures = ["late_shift", "tard_shift_min", "open_late", "handed_over",
+                "idle_while_waiting_h", "busy_shift", "busy_net", "affected", "aff_on_time",
+                "aff_late", "aff_tard_min", "d_unaff_late", "d_unaff_handed_over"]
+    means, contrasts = [], []
+    for (scenario, volume), cell in table.groupby(["scenario", "volume"], sort=False):
+        by = {k: g.set_index("seed").sort_index() for k, g in cell.groupby("policy")}
+        for policy, g in by.items():
+            means.append({"scenario": NAMES.get(scenario, "undisturbed"), "volume": volume,
+                          "policy": KPI_POLICIES[policy], "seeds": len(g),
+                          **{m: g[m].mean() for m in measures if m in g}})
+            if policy == "EDD":
+                continue
+            for m in measures:
+                if m not in g or m in ("affected", "busy_net"):
+                    continue
+                t = interval(g[m] - by["EDD"][m])
+                contrasts.append({"scenario": NAMES.get(scenario, "undisturbed"),
+                                  "volume": volume, "contrast": f"{KPI_POLICIES[policy]} - EDD pull",
+                                  "measure": m, "diff": t[0], "ci_low": t[1], "ci_high": t[2]})
+    means, contrasts = pd.DataFrame(means), pd.DataFrame(contrasts)
+    _write(means, "policy_kpis", index=False)
+    _write(contrasts, "policy_kpis_contrasts", index=False)
+    print(means.round(2).to_string(index=False))
+
+
 def push_sensitivity() -> None:
     pd.set_option("display.width", 200)
     a = cases_of(runs("push_sensitivity"))
@@ -1389,6 +1465,8 @@ def exact() -> None:
             if measure == "aff_on_time" and scenario == "base":
                 continue
             for policy in POLICIES.values():
+                if policy not in x.index or policy not in y:
+                    continue        # a policy without exact runs (SR is not in sweep exact)
                 xs, ys = scale * x.loc[policy, measure], scale * y[policy][measure]
                 x0, y0 = scale * x.loc["EDD", measure], scale * y["EDD"][measure]
                 rows.append({"case": case, "measure": label, "policy": policy,
@@ -1754,7 +1832,7 @@ if __name__ == "__main__":
     parts = {"validation": validation, "part2": part2, "departure": departure, "exact": exact,
              "rolling": rolling, "push": push, "push_sensitivity": push_sensitivity,
              "tradeoff": tradeoff, "tradeoff_deadline": tradeoff_deadline,
-             "rolling_f0_check": rolling_f0_check}
+             "rolling_f0_check": rolling_f0_check, "policy_kpis": policy_kpis}
     chosen = sys.argv[1:] or ["all"]
     for name in (parts if chosen == ["all"] else chosen):
         name, _, arg = name.partition(":")

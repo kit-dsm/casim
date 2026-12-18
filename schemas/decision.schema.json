@@ -55,6 +55,26 @@
           "title": "Change Penalty",
           "type": "number"
         },
+        "rank_objective": {
+          "anyOf": [
+            {
+              "enum": [
+                "distance",
+                "makespan",
+                "mean_order_completion_time",
+                "tardiness",
+                "late_orders",
+                "late_orders_then_tardiness"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rank Objective"
+        },
         "precedence": {
           "anyOf": [
             {

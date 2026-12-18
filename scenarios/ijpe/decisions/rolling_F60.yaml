@@ -23,7 +23,7 @@
 # last shift with tours in its queue (it may not be rostered today), and commits
 # nothing; a rebuilt committed tour stays committed. "replan" follows at the
 # same arrival and commits within F. A picker who has asked to leave until the
-# next shift is leaving (C25), a state no decision here lists, so nothing is
+# next shift is leaving, a state no decision here lists, so nothing is
 # committed to it after the shift end. shift_start commits nothing so that the
 # reconsider time of the window belongs to replan alone: a decision's reconsider
 # runs that same decision again, and shift_start would then rebuild frozen tours
