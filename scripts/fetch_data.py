@@ -1,6 +1,6 @@
 """Download benchmark data into ignored directories and check every file's SHA-256.
 
-Usage: python scripts/fetch_data.py {oobp,casop,casop_instances,all} [--check]
+Usage: python scripts/fetch_data.py {oobp,casop,casop_instances,kris_solutions,all} [--check]
 
 Each dataset directory holds a committed SOURCE.md and SHA256SUMS.txt; the data
 itself is never committed.
@@ -193,6 +193,15 @@ DATASETS = {
         ),
         unpack_casop_instances,
         cache="../.source",
+    ),
+    "kris_solutions": Dataset(
+        ROOT / "scenarios/kris_replay/data",
+        (Download("https://pagesperso.g-scop.grenoble-inp.fr/~cambazah/sequencing/"
+                  "data/allSolutions.zip",
+                  "c8bfd68409dbd8a934943e331c6788f705ea186980a50da8c4a506897c313215",
+                  "allSolutions.zip"),),
+        None,
+        cache=".",
     ),
 }
 

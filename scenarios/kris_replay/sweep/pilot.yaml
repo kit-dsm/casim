@@ -1,0 +1,7 @@
+policy:
+  published: {}
+  pull_published: {decisions: pull_published, cosy_repo: published_pull}
+  pull_simple: {decisions: pull_simple, cosy_repo: simple}
+source.instance: [instances_30_1, instances_138_1]
+source.pick_cv: 0.5
+source.seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]

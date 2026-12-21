@@ -49,6 +49,8 @@ scenarios/casop_static/data/instances/*
 !scenarios/casop_static/data/instances/SOURCE.md
 !scenarios/casop_static/data/instances/SHA256SUMS.txt
 scenarios/casop_static/outputs/
+scenarios/kris_replay/outputs/
+scenarios/kris_replay/data/*.zip
 scenarios/henn2012/data/generated/
 
 # IJPE: WMS data and anything derived from it at order, line or picker level are confidential.

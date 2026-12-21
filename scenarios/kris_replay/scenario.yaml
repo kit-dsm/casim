@@ -1,0 +1,17 @@
+defaults:
+  - _self_
+  - data_card: kris
+  - decisions: published
+  - cosy_repo: published
+  - optional sweep: null
+
+name: kris_replay
+travel: pick
+source:
+  name: local
+  instance: instances_100_1
+  assignment: published
+  pick_cv: 0.0
+  setup_cv: 0.0
+  day_cv: 0.0
+  seed: 0

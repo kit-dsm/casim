@@ -1,0 +1,13 @@
+# The same instances and policies under four kinds of time variation, five paired seeds.
+policy:
+  published: {}
+  max_slack: {source.assignment: max_slack}
+  pull_published: {decisions: pull_published, cosy_repo: published_pull}
+  pull_simple: {decisions: pull_simple, cosy_repo: simple}
+noise:
+  line: {source.pick_cv: 0.5}
+  setup: {source.setup_cv: 0.2}
+  day: {source.day_cv: 0.1}
+  combined: {source.pick_cv: 0.5, source.setup_cv: 0.2, source.day_cv: 0.1}
+source.seed: [0, 1, 2, 3, 4]
+source.instance: [instances_2_1, instances_3_1, instances_4_1, instances_5_1, instances_6_1, instances_7_1, instances_8_1, instances_9_1, instances_10_1, instances_11_1, instances_12_1, instances_13_1, instances_14_1, instances_15_1, instances_16_1, instances_17_1, instances_18_1, instances_19_1, instances_20_1, instances_21_1, instances_22_1, instances_23_1, instances_24_1, instances_25_1, instances_26_1, instances_27_1, instances_28_1, instances_30_1, instances_32_1, instances_37_1, instances_41_1, instances_48_1, instances_55_1, instances_56_1, instances_57_1, instances_59_1, instances_60_1, instances_61_1, instances_62_1, instances_63_1, instances_65_1, instances_66_1, instances_67_1, instances_68_1, instances_69_1, instances_71_1, instances_72_1, instances_73_1, instances_74_1, instances_75_1, instances_76_1, instances_77_1, instances_78_1, instances_79_1, instances_80_1, instances_81_1, instances_82_1, instances_84_1, instances_86_1, instances_91_1, instances_92_1, instances_94_1, instances_100_1, instances_101_1, instances_103_1, instances_104_1, instances_106_1, instances_136_1, instances_137_1, instances_138_1, instances_141_1, instances_145_1, instances_147_1, instances_154_1, instances_155_1, instances_160_1, instances_161_1]
