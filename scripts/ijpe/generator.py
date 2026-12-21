@@ -93,6 +93,8 @@ def fit(orders: pd.DataFrame, lines: pd.DataFrame) -> dict:
                   .apply(lambda g: list(zip(g["order_zone"], g["n"])))]
             for day, group in lines.groupby(["day", "customer", "order_id"], as_index=False)
             .agg(order_zone=("order_zone", "first"), n=("article", "size")).groupby("day")},
+        # the stores of each day, in the order of day_profiles (both sorted by store)
+        "day_stores": {day: sorted(group.unique()) for day, group in lines.groupby("day")["customer"]},
         "day_lines": lines.groupby("day").size().to_dict(),
         "sorted_quantities": lines.groupby("article")["quantity"].apply(np.sort).to_dict(),
         "store_share": store_share(lines),
@@ -146,20 +148,43 @@ def zone_order(cal: dict, rng, zone, n_lines: int, effect: float) -> list[tuple]
     return rows
 
 
-def generate(cal: dict, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _closest(rng, profiles, pool: np.ndarray, size: int, target: float) -> np.ndarray:
+    """``size`` profiles drawn from ``pool``: of DRAWS draws, the one whose total
+    lines come closest to ``target``."""
+    draws = [rng.choice(pool, size=size) for _ in range(DRAWS)]
+    totals = [sum(n for i in d for _, n in profiles[i]) for d in draws]
+    return draws[int(np.argmin(np.abs(np.array(totals) - target)))]
+
+
+def generate(cal: dict, seed: int, name_stores=None, slot_of=None) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """``name_stores``: recorded stores to their new names (default ``S001``, ... by
+    frequency). ``slot_of``: a store's departure slot; with it, each day keeps its
+    recorded stores, and a store's store-day profile is drawn from the profiles of
+    that day's stores of the same slot, closest to the slot's recorded lines, so
+    every departure keeps its load (``scripts.ijpe.release``)."""
     rng = np.random.default_rng(seed)
     stores = cal["store_freq"]
-    store_name = {s: f"S{i:03d}" for i, s in enumerate(stores.index, 1)}
+    store_name = (name_stores(stores.index) if name_stores
+                  else {s: f"S{i:03d}" for i, s in enumerate(stores.index, 1)})
     popularity = cal["articles"]["picks"]
     order_rows, line_rows = [], []
     store_effect = {}
     for day in cal["days"]:
         profiles, target = cal["day_profiles"][day], cal["day_lines"][day]
         m = cal["store_days_per_day"][day]
-        draws = [rng.integers(len(profiles), size=m) for _ in range(DRAWS)]
-        totals = [sum(n for i in d for _, n in profiles[i]) for d in draws]
-        chosen = draws[int(np.argmin(np.abs(np.array(totals) - target)))]
-        present = rng.choice(stores.index, size=m, replace=False, p=stores.to_numpy())
+        if slot_of is None:
+            draws = [rng.integers(len(profiles), size=m) for _ in range(DRAWS)]
+            totals = [sum(n for i in d for _, n in profiles[i]) for d in draws]
+            chosen = draws[int(np.argmin(np.abs(np.array(totals) - target)))]
+            present = rng.choice(stores.index, size=m, replace=False, p=stores.to_numpy())
+        else:
+            present = cal["day_stores"][day]
+            slots = np.array([slot_of(store) for store in present])
+            chosen = np.empty(len(present), int)
+            for slot in np.unique(slots):
+                pool = np.flatnonzero(slots == slot)
+                lines_of_slot = sum(n for i in pool for _, n in profiles[i])
+                chosen[pool] = _closest(rng, profiles, pool, len(pool), lines_of_slot)
         for store, i in zip(present, chosen):
             for zone, n_lines in profiles[i]:
                 order_id = 9_000_000 + len(order_rows)  # the source reads integer order ids

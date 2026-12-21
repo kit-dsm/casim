@@ -59,3 +59,6 @@ scenarios/ijpe/outputs/
 scenarios/scenario_ijpe/data/*.xlsx
 scenarios/scenario_ijpe/generator/private/
 docs/ijpe/private/
+# IJPE: the generated week and the per-run results are published separately (Zenodo)
+scenarios/ijpe/release/
+scenarios/ijpe/results/

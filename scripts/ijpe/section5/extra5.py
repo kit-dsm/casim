@@ -27,27 +27,22 @@ z=d[d.src=='final_notice_s1_0830']
 for k,x in z.groupby(['time','case']):
     for m in('aff_late','wait'):
         w=x.assign(wait=x.wait.fillna(0)).pivot(index='seed',columns='pol',values=m); print('0830',k,m,w.mean().round(2).to_dict(),'Re-pull',ci(w.submitted-w.edd))
-# handover
-def hand(root,s,case,pol,time=None):
-    o1=[];o2=[]
-    for i in range(50):
-        p=root/s/f'scenario={case},decisions={pol},seed={i}'; o=pd.read_csv(p/'facts/orders.csv',usecols=['affected','due_date','completion']); day=o.due_date//86400; l=(o.due_date%86400)>14.5*3600; h=l&(o.completion.fillna(np.inf)>(day+1)*86400)
-        o1.append(h.sum()); o2.append((h&(day==sorted(day.unique())[4 if False else 0])).sum())
-    return np.array(o1)
-for t,(r1,s1,r2,s2) in {'ref':(B,'final_rq1',A,'final_s4_due_wed'),'nogaps':(A,'final_rq1_nogaps',A,'final_s4_due_wed_nogaps')}.items():
+# handover: orders due after the modeled shift and completed only after the next midnight
+# (per run in section5_carryover.csv, summarize_raw.py)
+co=pd.read_csv('scenarios/ijpe/outputs/section5/section5_carryover.csv')
+def hand(s,case,pol):
+    return co[(co.src==s)&(co.case==case)&(co.decisions==pol)].sort_values('seed').set_index('seed').carried_over
+for t,(s1,s2) in {'ref':('final_rq1','final_s4_due_wed'),'nogaps':('final_rq1_nogaps','final_s4_due_wed_nogaps')}.items():
     for p in P:
-        b=hand(r1,s1,'base',p)
-        for c in('S4','S4_full'): h=hand(r2,s2,c,p); print('handover',t,c,p,round(b.mean(),2),'->',round(h.mean(),2),ci(pd.Series(h-b)))
-# planned tardiness
-T=collections.Counter(); 
+        b=hand(s1,'base',p)
+        for c in('S4','S4_full'): h=hand(s2,c,p); print('handover',t,c,p,round(b.mean(),2),'->',round(h.mean(),2),ci(h-b))
+# planned tardiness of the Selection runs (per run in section5_decisions.csv, summarize_raw.py).
+# The candidates' schedulers come from pipeline_components there: the pipeline names do not name
+# the scheduler, so the former name-based mapping read every candidate as EDD.
+dc=pd.read_csv('scenarios/ijpe/outputs/section5/section5_decisions.csv')
+T=collections.Counter()
 for c in ['base','S1','S2','S3','S4','S24','S1_full','S2_full','S3_full','S4_full','S24_full']:
-    R=A/'final_rq2_s4_due_wed' if c.startswith(('S4','S24')) else B/'final_rq2'
-    n=pos=0; ch=collections.Counter()
-    for f in R.glob(f'scenario={c},decisions=select_F0_mean,seed=*'):
-        for x in json.load(open(f/'decisions.json'))['decision_log']:
-            if len(x['candidates'])<2: continue
-            n+=1; sc={}
-            for y in x['candidates']: sc['GiveUp' if 'GiveUp' in y['pipeline'] else 'SPT' if 'SPT' in y['pipeline'] else 'EDD']=y['score']
-            pos+=sc.get('EDD',0)>1e-9; b=min(sc.values()); ch['EDD' if sc['EDD']<=b+1e-12 else 'SPT' if sc.get('SPT',9e9)<=b+1e-12 else 'GiveUp']+=1
-    T['n']+=n;T['pos']+=pos; print('PT',c,n,pos,dict(ch))
-print(T, 1-T['pos']/T['n'])
+    x=dc[(dc.case==c)&(dc.src==('final_rq2_s4_due_wed' if c.startswith(('S4','S24')) else 'final_rq2'))]
+    n,pos=int(x.n.sum()),int(x.edd_tardy.sum()); ch={k:int(x.get(f'best_{k}',pd.Series(0)).sum()) for k in('edd','spt','giveup')}
+    T['n']+=n;T['pos']+=pos; print('PT',c,n,pos,ch)
+print(dict(T), 1-T['pos']/T['n'])

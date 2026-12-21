@@ -236,8 +236,10 @@ def store_selections(orders: pd.DataFrame, lines: pd.DataFrame):
     return rows, pd.DataFrame(report)
 
 
-def s3_templates(orders: pd.DataFrame, lines: pd.DataFrame, rng) -> pd.DataFrame:
-    """The new store's orders: seeded G3 draws, as many as the full level needs."""
+def s3_templates(orders: pd.DataFrame, lines: pd.DataFrame, rng,
+                 out: Path = CANONICAL / "templates", volume: bool = True) -> pd.DataFrame:
+    """The new store's orders: seeded G3 draws, as many as the full level needs,
+    written to ``out`` (``volume=False``: without the volume column, for the release)."""
     cal = fit(orders, lines)
     day, mail = S3
     profiles = cal["day_profiles"][day]
@@ -247,7 +249,7 @@ def s3_templates(orders: pd.DataFrame, lines: pd.DataFrame, rng) -> pd.DataFrame
         zone, n_lines = profiles[rng.integers(len(profiles))][0]
         frame = pd.DataFrame(zone_order(cal, rng, zone, int(n_lines), effect),
                              columns=["article", "quantity", "x", "y", "volume"])
-        frame.to_csv(CANONICAL / "templates" / f"S3_{k}.csv", index=False)
+        (frame if volume else frame.drop(columns="volume")).to_csv(out / f"S3_{k}.csv", index=False)
         report.append({"scenario": "S3", "level": f"order {k}", "orders": 1,
                        "lines": len(frame), "m3 per order": float(frame["volume"].sum()),
                        "lines per order": float(len(frame))})
