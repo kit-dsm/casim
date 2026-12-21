@@ -149,8 +149,9 @@ def resolve(cfg: DictConfig, data_card) -> dict[str, DecisionSetup]:
             )
         setups[name] = DecisionSetup(
             name=name, config=model, solver=solver,
-            ranker=(SolutionRanker(model.rank_objective or data_card.objective,
-                                   model.change_penalty)
+            ranker=(SolutionRanker(model.rank_objective or data_card.objective, model.change_penalty,
+                                   model.ranking.samples, model.ranking.seed,
+                                   model.ranking.mean)
                     if solver is not None else None),
             commitment_policy=model.commitment_policy,
             adapter=StateAdapter(model.state_information, model.scope),

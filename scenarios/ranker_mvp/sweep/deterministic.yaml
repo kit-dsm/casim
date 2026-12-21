@@ -1,0 +1,4 @@
+# Every policy with realized times equal to the planned ones (source.outcome: null).
+# Report: python -m scripts.ranker_mvp
+decisions: [push_edd, push_edd_spt, push_spt, push_lpt, push_fifo, push_select, pull_edd,
+  pull_edd_spt, pull_spt, pull_lpt, pull_fifo, pull_select, rolling_select]

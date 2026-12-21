@@ -1,0 +1,33 @@
+# Plan once; the ranker picks the candidate scheduler with the least planned tardiness
+# (data card objective), and every tour of its plan is committed.
+OBRSP:
+  problem_class: OBRSP
+  state_information:
+    orders: true
+    pick_lists: false
+    tours: []
+    resources: [idle]
+  scope:
+    freeze_from: planned
+    frozen_accepts: none
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo:
+      components:
+      - casim.pipelines.problem_based_template.InstanceLoader
+      - casim.pipelines.problem_based_template.OrdersProvider
+      - casim.pipelines.subproblems.item_assingment.GreedyIA
+      - casim.pipelines.subproblems.batching.FiFo
+      - casim.pipelines.subproblems.picker_routing.SShape
+      - casim.pipelines.subproblems.scheduling.EDDScheduler
+      - casim.pipelines.subproblems.scheduling.EDDThenSPTScheduler
+      - casim.pipelines.subproblems.scheduling.SPTScheduler
+      - casim.pipelines.subproblems.scheduling.LPTScheduler
+      - casim.pipelines.subproblems.scheduling.FIFOScheduler
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.CommitAllPolicy
+  triggers:
+  - OrderStreamClosed
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrOrdersCondition
+    threshold: 1

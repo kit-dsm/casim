@@ -1,0 +1,28 @@
+# Plan once at the stream's close with SPTScheduler and commit every tour.
+OBRSP:
+  problem_class: OBRSP
+  state_information:
+    orders: true
+    pick_lists: false
+    tours: []
+    resources: [idle]
+  scope:
+    freeze_from: planned
+    frozen_accepts: none
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo:
+      components:
+      - casim.pipelines.problem_based_template.InstanceLoader
+      - casim.pipelines.problem_based_template.OrdersProvider
+      - casim.pipelines.subproblems.item_assingment.GreedyIA
+      - casim.pipelines.subproblems.batching.FiFo
+      - casim.pipelines.subproblems.picker_routing.SShape
+      - casim.pipelines.subproblems.scheduling.SPTScheduler
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.CommitAllPolicy
+  triggers:
+  - OrderStreamClosed
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrOrdersCondition
+    threshold: 1

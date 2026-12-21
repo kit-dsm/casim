@@ -13,6 +13,10 @@ from casim.planning.commands import CancelTour, ReplaceSuffix, Reschedule
 # with as many late orders; small enough that a week of tardiness stays below one order.
 TARDINESS_WEIGHT = 1e-10
 
+from casim.decision_engine.sampled_ranking import (
+    TARDINESS_WEIGHT, BeliefDraws, belief_of, expected_objective, sampled_ends,
+)
+
 
 def _jobs_objective(jobs, objective: str) -> float:
     if objective == "distance":
@@ -67,16 +71,36 @@ def _(solution: CombinedRoutingSolution, objective: str) -> float:
 
 
 class SolutionRanker:
-    """Objective of the plan as planned plus ``change_penalty`` per changed tour;
-    lower is better."""
+    """Objective plus ``change_penalty`` per changed tour; lower is better.
 
-    def __init__(self, objective: str, change_penalty: float = 0.0):
+    With ``samples`` > 0 a schedule's objective is its expectation over that
+    many draws of the planner's belief (``sampled_ranking``; ``mean``: every draw at
+    the belief's mean), dispatched with the roster if the planner holds it; otherwise,
+    and for
+    a solution that is not a schedule, the objective of the plan as planned.
+    """
+
+    def __init__(self, objective: str, change_penalty: float = 0.0,
+                 samples: int = 0, seed: int = 0, mean: bool = False):
         if change_penalty < 0:
             raise ValueError("change_penalty must be nonnegative")
+        if samples < 0:
+            raise ValueError("samples must be nonnegative")
         self.objective = objective
         self.change_penalty = change_penalty
+        self.samples = samples
+        self.seed = seed
+        self.mean = mean
+        self._draws: BeliefDraws | None = None
 
-    def objective_value(self, solution: AlgorithmSolution) -> float:
+    def objective_value(self, solution: AlgorithmSolution, snapshot=None) -> float:
+        if (self.samples and snapshot is not None and isinstance(solution, SchedulingSolution)
+                and solution.jobs):
+            if self._draws is None:
+                self._draws = BeliefDraws(belief_of(snapshot), self.samples, self.seed,
+                                          self.mean)
+            ends = sampled_ends(solution, snapshot, self._draws)
+            return expected_objective(solution, ends, self.objective)
         return _objective_value(solution, self.objective)
 
     @staticmethod
@@ -84,8 +108,8 @@ class SolutionRanker:
         return len({command.tour_id for command in commands
                     if isinstance(command, (CancelTour, ReplaceSuffix, Reschedule))})
 
-    def score(self, solution, commands) -> float:
-        return (self.objective_value(solution)
+    def score(self, solution, commands, snapshot=None) -> float:
+        return (self.objective_value(solution, snapshot)
                 + self.change_penalty * self.changed(commands))
 
     def select_best(self, feasible: dict[str, tuple[object, tuple]]):

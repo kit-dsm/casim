@@ -1,0 +1,52 @@
+# Plan routes once; each picker that becomes free gets the next tour by EDDScheduler.
+OBRSP:
+  problem_class: OBRSP
+  state_information:
+    orders: true
+    pick_lists: false
+    tours: []
+    resources: [idle, busy]
+  scope:
+    freeze_from: planned
+    frozen_accepts: none
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo: ${cosy_repo}
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.PlanOnlyPolicy
+  precedence: 0
+  triggers:
+  - OrderStreamClosed
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrOrdersCondition
+    threshold: 1
+ORSP:
+  problem_class: ORSP
+  state_information:
+    orders: false
+    pick_lists: false
+    tours: [planned]
+    resources: [idle]
+  scope:
+    freeze_from: scheduled
+    frozen_accepts: none
+  solver:
+    _target_: casim.pipelines.pipeline_runner.CoSySolver
+    repo:
+      components:
+      - casim.pipelines.problem_based_template.InstanceLoader
+      - casim.pipelines.problem_based_template.OrdersProvider
+      - casim.pipelines.problem_based_template.PickListProvider
+      - casim.pipelines.subproblems.picker_routing.PlannedRoutes
+      - casim.pipelines.subproblems.scheduling.EDDScheduler
+  commitment_policy:
+    _target_: casim.decision_engine.commitment_policies.SchedulingCommitmentPolicy
+    n_jobs: 1
+    per_resource: true
+  precedence: 10
+  triggers:
+  - OrderStreamClosed
+  - PickerIdle
+  conditions:
+  - _target_: casim.simulation_engine.conditions.NbrPickersCondition
+    threshold: 1

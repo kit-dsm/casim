@@ -1,0 +1,7 @@
+# The give-up rule and rolling selection among EDD, EDD-SPT, SPT, LPT, FIFO and
+# give-up: scored as planned (rolling_select without give-up, rolling_mean) or in
+# expectation over the planner's belief (rolling_sampled), with two ranker objectives.
+# Realized times = planned times.
+# Report: python -m scripts.ranker_mvp
+decisions: [pull_give_up, rolling_select, rolling_mean]   # rolling_sampled dropped: scored outside casim
+data_card.objective: [tardiness, late_orders_then_tardiness]

@@ -1,0 +1,35 @@
+defaults:
+  - _self_
+  - data_card: ranker_mvp
+  - decisions: pull_edd
+  - cosy_repo: plan_edd
+  - optional sweep: null
+
+name: ranker_mvp
+source:
+  name: local
+  shift_start_s: 0.0
+  n_pickers: 2
+  n_aisles: 8
+  n_pick_locations: 16
+  depot_aisle: 1
+  walking_speed: 0.5
+  pick_time_s: 30.0
+  # Realized line time = planned line time x factors[bit]; bit j of outcome is
+  # order j's draw, high with probability p_high (mean factor 0.8 x 0.6 + 0.2 x 2.6 = 1).
+  factors: [0.6, 2.6]
+  p_high: 0.2
+  outcome: null                 # null: realized = planned (deterministic setting)
+  belief_p_high: null           # the sampled ranker's belief of p_high; null: p_high
+  # Two dispatch slots; the pick-list order alternates them, longest first. A tour
+  # walks to the location and back, 2 x (aisle + location) units at 0.5 units/s,
+  # and picks one line: planned duration 4 x (aisle + location) + 30 s.
+  orders:
+    - {due_s: 120.0, line: [5, 13]}   # slot A, 102 s
+    - {due_s: 300.0, line: [3, 16]}   # slot B, 106 s
+    - {due_s: 120.0, line: [3, 9]}    # slot A, 78 s
+    - {due_s: 300.0, line: [7, 10]}   # slot B, 98 s
+    - {due_s: 120.0, line: [4, 4]}    # slot A, 62 s
+    - {due_s: 300.0, line: [8, 4]}    # slot B, 78 s
+    - {due_s: 120.0, line: [2, 2]}    # slot A, 46 s
+    - {due_s: 300.0, line: [5, 1]}    # slot B, 54 s

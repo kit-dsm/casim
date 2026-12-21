@@ -33,6 +33,19 @@ Policy = (CommitAllPolicy | PlanOnlyPolicy | SchedulingCommitmentPolicy
           | WindowCommitmentPolicy)
 
 
+class Ranking(StrictModel):
+    """How the ranker scores a schedule: as planned (``samples: 0``) or in
+    expectation over ``samples`` draws of the planner's belief of process times
+    (planner information ``process_times``), seeded by ``seed``; the dispatch
+    keeps the roster if the planner holds it (``roster``)."""
+
+    samples: int = Field(default=0, ge=0)
+    seed: int = 0
+    # Every draw at the belief's mean: the dispatch (with the roster if the planner
+    # holds it) without sampling; samples: 1 suffices.
+    mean: bool = False
+
+
 class DecisionConfig(StrictModel):
     problem_class: str
     state_information: StateInformation
@@ -41,6 +54,7 @@ class DecisionConfig(StrictModel):
     change_penalty: float = Field(default=0.0, ge=0)
     rank_objective: Literal["distance", "makespan", "mean_order_completion_time",
                             "tardiness", "late_orders", "late_orders_then_tardiness"] | None = None
+    ranking: Ranking = Ranking()
     precedence: int | None = Field(default=None, ge=0)
     # binding: a committed tour's scheduled start is its earliest start (a
     # timetable); forecast: no earliest start, the next tour starts as soon as

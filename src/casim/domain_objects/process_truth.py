@@ -116,8 +116,9 @@ class EmpiricalProcessingTimes:
     class the observed line seconds; ``setup_s``: the observed setup seconds;
     ``order_sd``: the spread of the order factor (``drawn``). Planning uses
     its expected values, execution a realization drawn from it. As planner
-    information (process ``process_times``) it is the belief a redraw draws
-    from (``casim.events.operational_events.TruthRedraw``).
+    information (process ``process_times``) it is the belief a redraw
+    (``casim.events.operational_events.TruthRedraw``) and a sampled ranker
+    (``casim.decision_engine.sampled_ranking``) draw from.
     """
 
     representation: ClassVar[str] = "empirical_processing_times"

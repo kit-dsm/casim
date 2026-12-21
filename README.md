@@ -70,6 +70,7 @@ uv run python -m casim run scenarios/tutorial sweep=release
 | `scenarios/minimal`, `scenarios/recorded_replay` | small cases with results derived by hand |
 | `scenarios/henn2012` | online order batching after Henn (2012), compared with his results |
 | `scenarios/casop_static`, `scenarios/oobp` | static batching and routing benchmarks |
+| `scenarios/ranker_mvp` | eight orders, two pickers: selecting a scheduler per decision, compared with the exact optimum |
 | `scenarios/ijpe` | the study of the IJPE paper on replanning in a grocery warehouse |
 
 Each study's README states its question and how to run it. The benchmark instances are

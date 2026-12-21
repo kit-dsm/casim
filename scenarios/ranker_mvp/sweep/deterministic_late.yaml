@@ -1,0 +1,5 @@
+# The selection policies with the ranker's late-count objective (data card
+# objective late_orders), realized times equal to the planned ones.
+# Report: python -m scripts.ranker_mvp
+decisions: [push_select, pull_select, rolling_select]
+data_card.objective: [late_orders]

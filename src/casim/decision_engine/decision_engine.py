@@ -131,7 +131,7 @@ class DecisionEngine:
             for name, (candidate, proposal) in feasible.items():
                 try:
                     scores[name] = self.solution_rankers[decision].score(
-                        candidate, proposal)
+                        candidate, proposal, state_snapshot)
                 except ValueError:
                     # A single candidate can be accepted without a rankable
                     # objective, as before; its unavailable score is explicit.

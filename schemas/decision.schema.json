@@ -75,6 +75,14 @@
           "default": null,
           "title": "Rank Objective"
         },
+        "ranking": {
+          "$ref": "#/$defs/Ranking",
+          "default": {
+            "samples": 0,
+            "seed": 0,
+            "mean": false
+          }
+        },
         "precedence": {
           "anyOf": [
             {
@@ -163,6 +171,30 @@
       "description": "Commit nothing: the decision only plans, and a later decision commits.\n\nFor example, a decision that batches, routes and schedules once leaves\nplanned tours with their routes, and a pull decision commits one of them\nto each picker that becomes free.",
       "properties": {},
       "title": "PlanOnlyPolicy",
+      "type": "object"
+    },
+    "Ranking": {
+      "additionalProperties": false,
+      "description": "How the ranker scores a schedule: as planned (``samples: 0``) or in\nexpectation over ``samples`` draws of the planner's belief of process times\n(planner information ``process_times``), seeded by ``seed``; the dispatch\nkeeps the roster if the planner holds it (``roster``).",
+      "properties": {
+        "samples": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Samples",
+          "type": "integer"
+        },
+        "seed": {
+          "default": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "mean": {
+          "default": false,
+          "title": "Mean",
+          "type": "boolean"
+        }
+      },
+      "title": "Ranking",
       "type": "object"
     },
     "ResourceStates": {
