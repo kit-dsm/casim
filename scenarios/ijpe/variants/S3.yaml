@@ -3,7 +3,7 @@
 # 08:30 one order (the mail's 6 TE x 0.17 over 2.6 TE per order, 0.39, rounded
 # up; the realistic level), drawn by the order generator G3, arrives and is due
 # at 09:30 (10:00 departure, staging).
-# Full warehouse volume: scenario3_full.
+# Full warehouse volume: S3_full.
 source:
   disruptions:
     scenario3:

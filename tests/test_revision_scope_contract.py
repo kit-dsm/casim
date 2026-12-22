@@ -50,7 +50,7 @@ def test_rank_objective_changes_only_the_named_decision_ranker():
     from casim.run import compose_scenario
 
     scenario = Path(__file__).resolve().parents[1] / "scenarios" / "ijpe"
-    base = compose_scenario(scenario, ["decisions=select_F0_mean",
+    base = compose_scenario(scenario, ["decisions=algo_selection",
                                        "data_card.objective=tardiness"])
     late = compose_scenario(scenario, ["decisions=select_F0_late",
                                        "data_card.objective=tardiness"])

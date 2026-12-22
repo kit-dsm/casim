@@ -36,8 +36,8 @@ def load(variant: str, old_departure: bool = False):
 
 
 @pytest.mark.parametrize("variant,count,s2_count", [
-    ("scenario4", 14, 0), ("scenario4_full", 72, 0),
-    ("scenario2_and_4", 14, 7), ("scenario2_and_4_full", 72, 39),
+    ("S4_due_thursday", 14, 0), ("S4_due_thursday_full", 72, 0),
+    ("S2_S4_due_thursday", 14, 7), ("S2_S4_due_thursday_full", 72, 39),
 ])
 def test_s4_is_release_only(variant, count, s2_count):
     current, domain, orders = load(variant)
@@ -87,12 +87,12 @@ def test_s4_is_release_only(variant, count, s2_count):
 
 def test_target_readiness_uses_thursday_groups_and_shift_bound():
     outputs = SCENARIO / "outputs"
-    if not (outputs / "final_rq1/scenario=S24_full,decisions=edd,seed=0/service.json").exists():
+    if not (outputs / "final_rq1/scenario=S24_full,decisions=edd_pull,seed=0/service.json").exists():
         pytest.skip("final smoke runs have not completed")
     cases, staging, shift_end, _ = case_definitions(SCENARIO)
     groups = {}
     for case in ("S4_full", "S24_full"):
-        run = {"run_dir": f"final_rq1/scenario={case},decisions=edd,seed=0",
+        run = {"run_dir": f"final_rq1/scenario={case},decisions=edd_pull,seed=0",
                "scenario": case, "volume": "full", "policy": "EDD", "seed": "0"}
         groups[case] = group_results(run, "rq1", outputs, cases[case],
                                      staging, shift_end)
@@ -114,9 +114,9 @@ def test_target_readiness_uses_thursday_groups_and_shift_bound():
     }
     chosen = next(rule["ids"] for rule in cases["S4_full"]
                   if rule["name"] == "scenario4")
-    current = metrics(outputs / "final_rq1/scenario=S4_full,decisions=edd,seed=0",
+    current = metrics(outputs / "final_rq1/scenario=S4_full,decisions=edd_pull,seed=0",
                       chosen)
-    baseline = metrics(outputs / "final_rq1/scenario=base,decisions=edd,seed=0",
+    baseline = metrics(outputs / "final_rq1/scenario=base,decisions=edd_pull,seed=0",
                        chosen)
     assert current["s4_completed_wednesday"] > 0
     assert current["s4_not_completed_wednesday"] > 0

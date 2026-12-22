@@ -2,8 +2,8 @@
 # configurations on the undisturbed week, S2 and S2+S4 at full volume, seed 0.
 scenario:
   base: {}
-  S2_full: {variants: scenario2_full}
-  S24_full: {variants: scenario2_and_4_full}
-decisions: [edd_F0, edd_spt_F0, giveup_F0, select_F0_mean]
+  S2_full: {variants: S2_full}
+  S24_full: {variants: S2_S4_due_thursday_full}
+decisions: [algo_edd, algo_edd_spt, algo_giveup, algo_selection]
 data_card.objective: tardiness
 source.times.seed: 0

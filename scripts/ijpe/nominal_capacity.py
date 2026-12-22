@@ -51,7 +51,7 @@ def replay(seed: int):
     """Existing CASIM event and decision loop up to the saved notification."""
     started = perf_counter()
     with tempfile.TemporaryDirectory(prefix="capacity_replay_", dir=OUTPUTS) as tmp:
-        cfg = compose_scenario(SCENARIO, ["decisions=edd", "variants=scenario2",
+        cfg = compose_scenario(SCENARIO, ["decisions=edd_pull", "variants=S2",
             f"source.times.seed={seed}"], Path(tmp))
         prepared = prepare(cfg)
         prepared.sim._pbar = tqdm(disable=True)

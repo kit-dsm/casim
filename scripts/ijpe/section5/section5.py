@@ -5,7 +5,7 @@ from multiprocessing import Pool
 OUT=Path('scenarios/ijpe/outputs')
 C=pd.read_csv('scenarios/ijpe/data/canonical/orders.csv',dtype=str).set_index('order_id').customer
 SRC=[('final_rq1','ref',None),('final_rq1_nogaps','nogaps',None),('final_s4_due_wed','ref',None),('final_s4_due_wed_nogaps','nogaps',None),
-('final_notice',None,None),('final_noreact',None,'no_reaction'),('final_notice_rebalance',None,'submitted_rebalance'),('final_notice_s1_0830',None,None),
+('final_notice',None,None),('final_noreact',None,'no_reaction'),('final_notice_rebalance',None,'replan_rebalance'),('final_notice_s1_0830',None,None),
 ('final_tight',None,None),('final_rq2','ref',None),('final_rq2_s4_due_wed','ref',None)]
 def one(a):
     p,s,t,pol=a; k=dict(x.split('=',1) for x in p.name.split(',') if '=' in x)

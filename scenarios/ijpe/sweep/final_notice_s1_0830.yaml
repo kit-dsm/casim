@@ -1,11 +1,11 @@
 # S1 with the change known at 08:30, one hour before the picking deadline; otherwise as final_notice.
 case:
-  S1_real_0830_p0: {variants: scenario1, source.disruptions.scenario1.at: "2026-04-13 08:30"}
-  S1_real_0830_plus2: {variants: scenario1, source.disruptions.scenario1.at: "2026-04-13 08:30", source.roster.pickers: [21, 19, 16, 19, 15, 7]}
-  S1_full_0830_p0: {variants: scenario1_full, source.disruptions.scenario1.at: "2026-04-13 08:30"}
-  S1_full_0830_plus2: {variants: scenario1_full, source.disruptions.scenario1.at: "2026-04-13 08:30", source.roster.pickers: [21, 19, 16, 19, 15, 7]}
+  S1_real_0830_p0: {variants: S1, source.disruptions.scenario1.at: "2026-04-13 08:30"}
+  S1_real_0830_plus2: {variants: S1, source.disruptions.scenario1.at: "2026-04-13 08:30", source.roster.pickers: [21, 19, 16, 19, 15, 7]}
+  S1_full_0830_p0: {variants: S1_full, source.disruptions.scenario1.at: "2026-04-13 08:30"}
+  S1_full_0830_plus2: {variants: S1_full, source.disruptions.scenario1.at: "2026-04-13 08:30", source.roster.pickers: [21, 19, 16, 19, 15, 7]}
 time:
   ref: {source.times.fit: non_picking/week.json}
   nogaps: {source.times.fit: non_picking/week_without_long_gaps.json}
-decisions: [edd, submitted, submitted_rebalance]
+decisions: [edd_pull, replan, replan_rebalance]
 source.times.seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]

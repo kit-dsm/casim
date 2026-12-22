@@ -13,7 +13,7 @@ import pandas as pd
 from scripts.ijpe import OUTPUTS
 
 
-CONFIGS = ("edd_F0", "edd_spt_F0", "giveup_F0", "select_F0_mean")
+CONFIGS = ("algo_edd", "algo_edd_spt", "algo_giveup", "algo_selection")
 REPORT = OUTPUTS / "final_report"
 REPORT.mkdir(parents=True, exist_ok=True)
 
@@ -38,7 +38,7 @@ for repetition in range(2):
     for decision in CONFIGS:
         run = REPORT / "timing" / f"{decision},rep={repetition}"
         command = [str(casim), "run", "scenarios/ijpe", f"decisions={decision}",
-                   "variants=scenario2_full", "data_card.objective=tardiness",
+                   "variants=S2_full", "data_card.objective=tardiness",
                    "source.times.seed=0", "--output-dir", str(run)]
         before_load = os.getloadavg()[0]
         before_memory = available_gib()

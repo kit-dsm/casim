@@ -62,9 +62,9 @@ def _whole_stores_of_the_slot(ids, scenario):
 
 
 @pytest.mark.parametrize("variant, scenario, at, due", [
-    ("scenario1", "S1", MONDAY + 7.5 * H, MONDAY + 9.5 * H),
-    ("scenario2", "S2", THURSDAY + 9.5 * H, THURSDAY + 10.5 * H),
-    ("scenario2_short", "S2", THURSDAY + 10.5 * H, THURSDAY + 10.5 * H),
+    ("S1", "S1", MONDAY + 7.5 * H, MONDAY + 9.5 * H),
+    ("S2", "S2", THURSDAY + 9.5 * H, THURSDAY + 10.5 * H),
+    ("S2_short", "S2", THURSDAY + 10.5 * H, THURSDAY + 10.5 * H),
 ])
 def test_an_advanced_departure_moves_the_deadline_of_whole_stores(plain, variant, scenario, at,
                                                                   due):
@@ -78,7 +78,7 @@ def test_an_advanced_departure_moves_the_deadline_of_whole_stores(plain, variant
     _whole_stores_of_the_slot(truck.order_ids, scenario)
 
 
-@pytest.mark.parametrize("variant, level", [("scenario3", "realistic"), ("scenario3_full", "full")])
+@pytest.mark.parametrize("variant, level", [("S3", "realistic"), ("S3_full", "full")])
 def test_new_store_orders_of_the_target_number_arrive_on_wednesday(plain, variant, level):
     """The target in orders (the mail's 6 TE x share over 2.6) rounded up: one order
     at the realistic level, three at the full one, the first being the same."""
@@ -98,7 +98,7 @@ def test_new_store_orders_of_the_target_number_arrive_on_wednesday(plain, varian
 
 
 def test_thursday_stores_of_the_ten_oclock_slot_move_to_wednesday(plain):
-    source, events = _week("scenario4")
+    source, events = _week("S4_due_thursday")
     moved = set(source.affected_order_ids)
     assert moved == _listed("S4_realistic")
     before, after = _arrivals(plain[1]), _arrivals(events)
@@ -110,13 +110,13 @@ def test_thursday_stores_of_the_ten_oclock_slot_move_to_wednesday(plain):
 
 
 @pytest.mark.parametrize("variant, default", [
-    ("scenario4_shift_end", "scenario4"), ("scenario4_shift_end_full", "scenario4_full"),
-    ("scenario2_and_4_shift_end", "scenario2_and_4"),
-    ("scenario2_and_4_shift_end_full", "scenario2_and_4_full")])
+    ("S4", "S4_due_thursday"), ("S4_full", "S4_due_thursday_full"),
+    ("S2_S4", "S2_S4_due_thursday"),
+    ("S2_S4_full", "S2_S4_due_thursday_full")])
 def test_moved_orders_due_at_the_shift_end_differ_only_in_their_deadline(variant, default):
     source, events = _week(variant)
     reference, reference_events = _week(default)
-    moved, _ = _week(default.replace("2_and_4", "4"))
+    moved, _ = _week(default.replace("S2_S4", "S4"))
     assert set(source.affected_order_ids) == set(reference.affected_order_ids)
     after, before = _arrivals(events), _arrivals(reference_events)
     ids = set(moved.affected_order_ids)
@@ -132,8 +132,8 @@ def test_moved_orders_due_at_the_shift_end_differ_only_in_their_deadline(variant
 
 
 @pytest.mark.parametrize("variant, list_", [
-    ("scenario1_full", "S1_full"), ("scenario2_full", "S2_full"),
-    ("scenario4_full", "S4_full")])
+    ("S1_full", "S1_full"), ("S2_full", "S2_full"),
+    ("S4_due_thursday_full", "S4_full")])
 def test_a_full_variant_selects_the_full_warehouse_volume(variant, list_):
     source, _ = _week(variant)
     assert set(source.affected_order_ids) <= _listed(list_)
@@ -142,9 +142,9 @@ def test_a_full_variant_selects_the_full_warehouse_volume(variant, list_):
 
 
 def test_scenarios_two_and_four_combine_without_a_shared_order():
-    source, events = _week("scenario2_and_4")
+    source, events = _week("S2_S4_due_thursday")
     [truck] = [e for e in events if isinstance(e, TruckDisruption)]
-    moved, _ = _week("scenario4")
+    moved, _ = _week("S4_due_thursday")
     assert not set(moved.affected_order_ids) & set(truck.order_ids)
     assert set(source.affected_order_ids) == set(moved.affected_order_ids) | set(truck.order_ids)
 

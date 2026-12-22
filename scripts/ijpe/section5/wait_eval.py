@@ -7,7 +7,7 @@ for lab,s in [('with long gaps','final_rq1'),('without long gaps','final_rq1_nog
     for p in (Path('scenarios/ijpe/outputs')/s).iterdir():
         if not (p/'service.json').exists(): continue
         k=dict(x.split('=',1) for x in p.name.split(',') if '=' in x); case=k.get('scenario') or k.get('case'); pol=k.get('decisions','?')
-        if case not in('S1','S1_full','S2','S2_full') or pol not in('no_reaction','submitted','submitted_rebalance','edd'): continue
+        if case not in('S1','S1_full','S2','S2_full') or pol not in('no_reaction','replan','replan_rebalance','edd_pull'): continue
         o=pd.read_csv(p/'facts/orders.csv',usecols=['order_id','affected','due_date','completion']); o=o[o.affected].copy()
         o['c']=o.order_id.astype(str).map(C); end=(o.due_date//86400)*86400+14.5*3600
         o['d']=(np.minimum(o.completion.fillna(np.inf),end)-o.due_date).clip(lower=0)/60

@@ -3,9 +3,8 @@
 # orders rounded up to three orders of the new store, the realistic one and two
 # more draws of G3 (a stress test).
 defaults:
-  - scenario3
+  - S3
   - _self_
-
 source:
   disruptions:
     scenario3_2:

@@ -3,14 +3,14 @@
 # plus2: two more pickers on the day of the request only. time: with and without the intervals of 10 min or more between tours.
 case:
 # No reaction takes no decision at the request, so its notice time is not varied.
-  S1_real_0730_p0: {variants: scenario1, source.disruptions.scenario1.at: "2026-04-13 07:30"}
-  S1_real_0730_plus2: {variants: scenario1, source.disruptions.scenario1.at: "2026-04-13 07:30", source.roster.pickers: [21, 19, 16, 19, 15, 7]}
-  S1_full_0730_p0: {variants: scenario1_full, source.disruptions.scenario1.at: "2026-04-13 07:30"}
-  S1_full_0730_plus2: {variants: scenario1_full, source.disruptions.scenario1.at: "2026-04-13 07:30", source.roster.pickers: [21, 19, 16, 19, 15, 7]}
-  S2_real_0930_p0: {variants: scenario2, source.disruptions.scenario2.at: "2026-04-16 09:30"}
-  S2_real_0930_plus2: {variants: scenario2, source.disruptions.scenario2.at: "2026-04-16 09:30", source.roster.pickers: [21, 17, 16, 19, 17, 7]}
-  S2_full_0930_p0: {variants: scenario2_full, source.disruptions.scenario2.at: "2026-04-16 09:30"}
-  S2_full_0930_plus2: {variants: scenario2_full, source.disruptions.scenario2.at: "2026-04-16 09:30", source.roster.pickers: [21, 17, 16, 19, 17, 7]}
+  S1_real_0730_p0: {variants: S1, source.disruptions.scenario1.at: "2026-04-13 07:30"}
+  S1_real_0730_plus2: {variants: S1, source.disruptions.scenario1.at: "2026-04-13 07:30", source.roster.pickers: [21, 19, 16, 19, 15, 7]}
+  S1_full_0730_p0: {variants: S1_full, source.disruptions.scenario1.at: "2026-04-13 07:30"}
+  S1_full_0730_plus2: {variants: S1_full, source.disruptions.scenario1.at: "2026-04-13 07:30", source.roster.pickers: [21, 19, 16, 19, 15, 7]}
+  S2_real_0930_p0: {variants: S2, source.disruptions.scenario2.at: "2026-04-16 09:30"}
+  S2_real_0930_plus2: {variants: S2, source.disruptions.scenario2.at: "2026-04-16 09:30", source.roster.pickers: [21, 17, 16, 19, 17, 7]}
+  S2_full_0930_p0: {variants: S2_full, source.disruptions.scenario2.at: "2026-04-16 09:30"}
+  S2_full_0930_plus2: {variants: S2_full, source.disruptions.scenario2.at: "2026-04-16 09:30", source.roster.pickers: [21, 17, 16, 19, 17, 7]}
 time:
   ref: {source.times.fit: non_picking/week.json}
   nogaps: {source.times.fit: non_picking/week_without_long_gaps.json}

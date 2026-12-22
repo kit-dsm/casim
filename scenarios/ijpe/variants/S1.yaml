@@ -4,7 +4,7 @@
 # number of orders (the mail's 120 TE x 0.17 over 2.6 TE per order, the realistic
 # level; stores in a neutral order, lists of scripts/ijpe/data.py) must be staged
 # by 09:30, the 10:00 departure minus 30 minutes of staging.
-# Full warehouse volume: scenario1_full.
+# Full warehouse volume: S1_full.
 source:
   disruptions:
     scenario1:

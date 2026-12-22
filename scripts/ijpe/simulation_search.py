@@ -23,8 +23,8 @@ from scripts.ijpe.report import DAY, SHIFT_END_H, shift_bounded
 
 
 CASES = {
-    "S2_full": ("scenario2_full", "2026-04-16 09:30", "TruckDisruption"),
-    "S4_full": ("scenario4_full", "2026-04-15 06:30", "OrderArrival"),
+    "S2_full": ("S2_full", "2026-04-16 09:30", "TruckDisruption"),
+    "S4_full": ("S4_due_thursday_full", "2026-04-15 06:30", "OrderArrival"),
 }
 SCHEDULERS = {
     "EDD": "EDDScheduler",
@@ -58,7 +58,7 @@ def identities(engine) -> dict[str, int]:
 
 def checkpoint(case: str, seed: int, root: Path) -> tuple[Path, float, set[int]]:
     path = root / "checkpoints" / case / f"seed={seed}.pkl"
-    cfg = config(case, seed, "select_F0_mean", root / "cache" / case / str(seed))
+    cfg = config(case, seed, "algo_selection", root / "cache" / case / str(seed))
     prepared = prepare(cfg)
     prepared.reset()
     sim, engine = prepared.sim, prepared.engine
@@ -183,7 +183,7 @@ def verify_existing(root: Path) -> None:
         assert CASES[case][2] in context.cause
         assert set(identities(prepared.engine)) == set(SCHEDULERS)
         fixed = (SCENARIO / "outputs" / "select_common" /
-                 f"scenario={case},decisions=edd_F0,seed=0")
+                 f"scenario={case},decisions=algo_edd,seed=0")
         assert fixed.exists(), fixed
         observed = pd.DataFrame(prepared.facts.picks)
         reference = pd.read_csv(fixed / "facts" / "picks.csv")

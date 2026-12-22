@@ -1,5 +1,5 @@
 # @package _global_
-# Scenarios 2 and 4 combined (full warehouse volume: scenario2_and_4_full): Thursday's 10:00-slot stores move to
+# Scenarios 2 and 4 combined (full warehouse volume: S2_S4_due_thursday_full): Thursday's 10:00-slot stores move to
 # Wednesday without changing their Thursday departure, and Thursday's 14:00-slot
 # stores ask for the 11:00 departure. The
 # two selections come from different slots, so they share no order.

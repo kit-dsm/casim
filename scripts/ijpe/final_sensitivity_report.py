@@ -13,7 +13,7 @@ out = OUTPUTS / "final_report/sensitivity"
 out.mkdir(parents=True, exist_ok=True)
 rows = []
 for case in ("S4_full", "S24_full"):
-    for policy in ("edd_F0", "select_F0_mean"):
+    for policy in ("algo_edd", "algo_selection"):
         for seed in range(50):
             name = f"scenario={case},decisions={policy},seed={seed}"
             for fit, sweep in (("lower_workload", "final_nogaps_s4"),
@@ -36,10 +36,10 @@ frame.groupby(["scenario", "fit", "policy"])[
 paired = []
 for case, group in frame.groupby("scenario"):
     indexed = group.set_index(["fit", "policy", "seed"])
-    contrasts = (("lower_workload", "select_F0_mean", "lower_workload", "edd_F0"),
-                 ("main_fit", "select_F0_mean", "main_fit", "edd_F0"),
-                 ("lower_workload", "select_F0_mean", "main_fit", "select_F0_mean"),
-                 ("lower_workload", "edd_F0", "main_fit", "edd_F0"))
+    contrasts = (("lower_workload", "algo_selection", "lower_workload", "algo_edd"),
+                 ("main_fit", "algo_selection", "main_fit", "algo_edd"),
+                 ("lower_workload", "algo_selection", "main_fit", "algo_selection"),
+                 ("lower_workload", "algo_edd", "main_fit", "algo_edd"))
     for fit, policy, ref_fit, ref_policy in contrasts:
         for measure in ("late_orders", "tardiness_min"):
             current = indexed.loc[(fit, policy), measure].sort_index()

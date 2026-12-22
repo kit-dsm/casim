@@ -4,6 +4,6 @@
 # replan_rebalance.
 scenario:
   base: {}
-  S2_full: {variants: scenario2_full}
-decisions: [edd, submitted, submitted_rebalance, no_reaction, rolling, append_only]
+  S2_full: {variants: S2_full}
+decisions: [edd_pull, replan, replan_rebalance, no_reaction, rolling, append_only]
 source.times.seed: [0, 1]

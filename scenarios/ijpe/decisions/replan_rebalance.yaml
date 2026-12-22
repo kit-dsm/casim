@@ -1,17 +1,17 @@
-# Push, replanning plus rebalancing: the submitted policy (submitted.yaml) and the
+# Push, replanning plus rebalancing: the submitted policy (replan.yaml) and the
 # rebalancing of rebalance.yaml together, the strongest push policy. "batch" and
-# "plan" are those of submitted.yaml: the drafts of the orders that arrive, and the
+# "plan" are those of replan.yaml: the drafts of the orders that arrive, and the
 # shift-start plan (PickerArrival) that schedules every unstarted tour by EDD onto
 # the present pickers and commits it. At a disruption "replan_due" (TruckDisruption)
 # and "replan_arrival" (an order arriving during the shift) revise every unstarted
-# tour with the new due dates and drafts, as in submitted.yaml. "rebalance" runs the
+# tour with the new due dates and drafts, as in replan.yaml. "rebalance" runs the
 # same plan when a picker becomes idle while a tour is still waiting (PickerIdle,
 # NbrBatchesCondition), as in rebalance.yaml, so an idle picker takes over work queued
-# behind another. Against submitted: the value of rebalancing; against rebalance: the
-# value of reacting at a disruption; against edd: what committing the day still costs.
+# behind another. Against replan: the value of rebalancing; against rebalance: the
+# value of reacting at a disruption; against edd_pull: what committing the day still costs.
 #
 # Forecast start times: a committed tour starts as soon as its picker is free, so the
-# queue order is the plan (see submitted.yaml).
+# queue order is the plan (see replan.yaml).
 batch:
   problem_class: OBRSP
   state_information:
@@ -82,12 +82,6 @@ replan_due:
       - casim.pipelines.problem_based_template.PickListProvider
       - casim.pipelines.subproblems.picker_routing.PlannedRoutes
       - casim.pipelines.subproblems.scheduling.EDDScheduler
-      - casim.pipelines.subproblems.scheduling.EDDThenSPTScheduler
-      - casim.pipelines.subproblems.scheduling.EDDGiveUpScheduler
-      - casim.pipelines.subproblems.scheduling.SPTScheduler
-      - casim.pipelines.subproblems.scheduling.LPTScheduler
-      - casim.pipelines.subproblems.scheduling.FIFOScheduler
-      - casim.pipelines.subproblems.scheduling.ERDScheduler
   commitment_policy:
     _target_: casim.decision_engine.commitment_policies.CommitAllPolicy
   precedence: 20
@@ -116,12 +110,6 @@ replan_arrival:
       - casim.pipelines.problem_based_template.PickListProvider
       - casim.pipelines.subproblems.picker_routing.PlannedRoutes
       - casim.pipelines.subproblems.scheduling.EDDScheduler
-      - casim.pipelines.subproblems.scheduling.EDDThenSPTScheduler
-      - casim.pipelines.subproblems.scheduling.EDDGiveUpScheduler
-      - casim.pipelines.subproblems.scheduling.SPTScheduler
-      - casim.pipelines.subproblems.scheduling.LPTScheduler
-      - casim.pipelines.subproblems.scheduling.FIFOScheduler
-      - casim.pipelines.subproblems.scheduling.ERDScheduler
   commitment_policy:
     _target_: casim.decision_engine.commitment_policies.CommitAllPolicy
   precedence: 30
@@ -152,12 +140,6 @@ rebalance:
       - casim.pipelines.problem_based_template.PickListProvider
       - casim.pipelines.subproblems.picker_routing.PlannedRoutes
       - casim.pipelines.subproblems.scheduling.EDDScheduler
-      - casim.pipelines.subproblems.scheduling.EDDThenSPTScheduler
-      - casim.pipelines.subproblems.scheduling.EDDGiveUpScheduler
-      - casim.pipelines.subproblems.scheduling.SPTScheduler
-      - casim.pipelines.subproblems.scheduling.LPTScheduler
-      - casim.pipelines.subproblems.scheduling.FIFOScheduler
-      - casim.pipelines.subproblems.scheduling.ERDScheduler
   commitment_policy:
     _target_: casim.decision_engine.commitment_policies.CommitAllPolicy
   precedence: 40

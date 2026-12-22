@@ -8,7 +8,7 @@
 # re-sorted by EDD onto the present pickers, so an idle picker takes over work
 # queued behind another. No decision runs at a disruption; a changed due date
 # or a moved or injected order counts at the next rebalance or shift start.
-# Against no_reaction: the value of rebalancing; against submitted: the value
+# Against no_reaction: the value of rebalancing; against replan: the value
 # of reacting at once instead of at the next idle moment; against rolling:
 # committing the day instead of the next tour.
 #

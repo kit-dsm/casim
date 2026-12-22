@@ -3,8 +3,8 @@
 # the 14:00 departure ("13:00") holding the target number of orders (the mail's
 # 100 TE x 0.17 over 2.6 TE per order, the realistic level) leave at 11:00, so
 # their goods are due at 10:30; the request comes at 09:30, one hour
-# before (scenario2_short: at 10:30, the submitted timing).
-# Full warehouse volume: scenario2_full.
+# before (S2_short: at 10:30, the submitted timing).
+# Full warehouse volume: S2_full.
 source:
   disruptions:
     scenario2:

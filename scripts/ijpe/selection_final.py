@@ -21,10 +21,10 @@ from scripts.ijpe import OUTPUTS, SCENARIO
 from scripts.ijpe.report import orders_of, runs
 
 
-FIXED = ("edd_F0", "edd_spt_F0", "giveup_F0")
+FIXED = ("algo_edd", "algo_edd_spt", "algo_giveup")
 ALGORITHMS = ("EDD", "EDD-SPT", "Give-up")
 SCHEDULERS = ("EDD", "EDDThenSPT", "EDDGiveUp")
-DYNAMIC = "select_F0_mean"
+DYNAMIC = "algo_selection"
 CASES = ("S2_full", "S4_full", "S24_full")
 NEW = "select_F0_late"
 MEASURES = ("late", "tard_min")
@@ -90,9 +90,9 @@ def verify_configuration() -> None:
     directory = OUTPUTS / "late_objective"
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     directory.chmod(0o700)
-    for case, variant in (("S2_full", "scenario2_full"),
-                          ("S4_full", "scenario4_full"),
-                          ("S24_full", "scenario2_and_4_full")):
+    for case, variant in (("S2_full", "S2_full"),
+                          ("S4_full", "S4_due_thursday_full"),
+                          ("S24_full", "S2_S4_due_thursday_full")):
         configs = {}
         for name in (DYNAMIC, NEW):
             cfg = compose_scenario(SCENARIO, [f"variants={variant}",
@@ -109,7 +109,7 @@ def verify_configuration() -> None:
     print("All three cases differ only in replan.rank_objective", flush=True)
 
     def first_candidates(decisions: str):
-        cfg = compose_scenario(SCENARIO, ["variants=scenario2_full", f"decisions={decisions}",
+        cfg = compose_scenario(SCENARIO, ["variants=S2_full", f"decisions={decisions}",
                                           "data_card.objective=tardiness",
                                           "source.times.seed=0"],
                                OUTPUTS / "late_objective" / "verify" / decisions)

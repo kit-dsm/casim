@@ -51,7 +51,7 @@ def cases() -> dict[str, tuple[str, str | None, tuple[str, ...]]]:
         result[name] = (scenario, module, tuple(overrides))
 
     add("ijpe__default", "ijpe", None)
-    add("ijpe__scenario2", "ijpe", None, ("variants=scenario2",))
+    add("ijpe__scenario2", "ijpe", None, ("variants=S2",))
     # One day alone with its held-out fit, as sweep/holdout runs it.
     add("ijpe__heldout_2026-04-14", "ijpe", None,
         ("source.days=2026-04-14", "source.times.fit=non_picking"))

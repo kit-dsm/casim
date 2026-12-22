@@ -251,8 +251,8 @@ def part2_exports(p2, effects, absolute, combined, sensitivity):
     main_runs = R.runs("part2").assign(setting="main")
     all_runs = pd.concat([main_runs, R.runs("sensitivity")], ignore_index=True)
     all_runs = all_runs[all_runs.scenario.isin(["S2", "S2_full"]) &
-                        all_runs.decisions.isin(["edd", "submitted"])]
-    decision = {"edd": "EDD", "submitted": "SUB"}
+                        all_runs.decisions.isin(["edd_pull", "replan"])]
+    decision = {"edd_pull": "EDD", "replan": "SUB"}
     hashes = []
     for run in all_runs.itertuples():
         facts = pd.read_csv(run.path / "facts" / "orders.csv", usecols=["order_id", "affected"])
@@ -544,7 +544,7 @@ def saved_s3_traces():
     rules = list(R.source_config(R.sweep("part2")["scenario"]["S3"]).disruptions.values())
     event = (pd.Timestamp(rules[-1].at) - R.EPOCH).total_seconds()
     traces = {}
-    for decision in ("edd", "submitted"):
+    for decision in ("edd_pull", "replan"):
         rows = []
         for row in runs[runs.scenario.eq("S3") & runs.decisions.eq(decision)].itertuples():
             orders = pd.read_csv(row.path / "facts" / "orders.csv")
@@ -769,7 +769,7 @@ if __name__ == "__main__":
         "part2_paired", "part2_effects", "part2_absolute", "part2_combined",
         "part2_sensitivity"))))
     s3 = saved_s3_traces()
-    entries.append(trace_export(s3["edd"], s3["submitted"]))
+    entries.append(trace_export(s3["edd_pull"], s3["replan"]))
     rolling, _ = rolling_exports(*(read(n) for n in (
         "rolling_compare", "rolling_f0_check", "part2_paired", "part2_absolute",
         "rolling_runs", "rolling_exact_runs", "exact_runs")))

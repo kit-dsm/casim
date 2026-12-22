@@ -30,7 +30,7 @@ for number, run in enumerate(INDEX.itertuples(), 1):
     counts = Counter()
     scores_differ = 0
     pulls = 0
-    if run.policy == "select_F0_mean":
+    if run.policy == "algo_selection":
         components = data["pipeline_components"]["replan"]
         schedulers = {
             key: next(part.removesuffix("Scheduler") for part in value
@@ -102,7 +102,7 @@ for number, run in enumerate(INDEX.itertuples(), 1):
 
 frame = pd.DataFrame(rows).sort_values(["scenario", "strategy", "seed"])
 assert frame.groupby(["scenario", "strategy"]).seed.nunique().eq(50).all()
-reference = frame[frame.strategy == "edd_F0"].set_index(["scenario", "seed"])
+reference = frame[frame.strategy == "algo_edd"].set_index(["scenario", "seed"])
 for measure in ("late_orders", "tardiness_min", "affected_late_orders"):
     frame[f"delta_vs_edd_{measure}"] = (
         frame[measure].to_numpy() - reference[measure].reindex(
@@ -121,14 +121,14 @@ summary = frame.groupby(["scenario", "volume", "strategy"], dropna=False).agg(
 summary.to_csv(ROOT / "rq2_strategy_summary.csv", index=False)
 paired = []
 for (case, volume), cell in frame.groupby(["scenario", "volume"], dropna=False):
-    baseline = cell[cell.strategy == "edd_F0"].set_index("seed")
-    restricted = cell[cell.strategy == "select_F0_mean"].set_index("seed")
+    baseline = cell[cell.strategy == "algo_edd"].set_index("seed")
+    restricted = cell[cell.strategy == "algo_selection"].set_index("seed")
     for strategy, current in cell.groupby("strategy"):
         current = current.set_index("seed")
         for measure in ("late_orders", "tardiness_min", "affected_late_orders"):
-            for label, other in (("edd_F0", baseline),
-                                 ("select_F0_mean", restricted)):
-                if label == "select_F0_mean" and strategy != "select_F0_mean":
+            for label, other in (("algo_edd", baseline),
+                                 ("algo_selection", restricted)):
+                if label == "algo_selection" and strategy != "algo_selection":
                     continue
                 n, mean, low, high = interval(
                     current[measure].sort_index() - other[measure].sort_index())

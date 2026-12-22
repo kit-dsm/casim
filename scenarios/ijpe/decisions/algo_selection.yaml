@@ -1,8 +1,8 @@
 # Pull with full state: the rolling schedule with a frozen interval of F = 0
-# (rolling_F10 with within_s 0). "replan" sees every present picker and every
+# (frozen_F10 with within_s 0). "replan" sees every present picker and every
 # planned tour and commits only a tour whose picker is free now.
-# One candidate, give-up (EDD that moves the tours it cannot finish on time to the end,
-# Moore and Hodgson): the third candidate of select_F0_mean as a fixed rule (sweep giveup).
+# Three candidates, EDD, EDD with shortest first among tours due together, and
+# give-up; the ranker scores each candidate's plan as planned (the belief's means).
 batch:
   problem_class: OBRSP
   state_information:
@@ -44,6 +44,8 @@ replan:
       - casim.pipelines.problem_based_template.OrdersProvider
       - casim.pipelines.problem_based_template.PickListProvider
       - casim.pipelines.subproblems.picker_routing.PlannedRoutes
+      - casim.pipelines.subproblems.scheduling.EDDScheduler
+      - casim.pipelines.subproblems.scheduling.EDDThenSPTScheduler
       - casim.pipelines.subproblems.scheduling.EDDGiveUpScheduler
   commitment_policy:
     _target_: casim.decision_engine.commitment_policies.WindowCommitmentPolicy

@@ -6,7 +6,7 @@ to per-run aggregates, so that every number of Section 5 and the appendix can be
 rebuilt from aggregate tables alone (and these tables can be published):
 
 - ``section5_decisions.csv``: the decisions of the Selection runs
-  (``select_F0_mean`` in ``final_rq2`` and ``final_rq2_s4_due_wed``), as read by
+  (``algo_selection`` in ``final_rq2`` and ``final_rq2_s4_due_wed``), as read by
   ``extra5.py`` and ``pt2.py``: decisions with at least two candidates, those
   in which EDD's schedule has planned tardiness, how often each candidate was
   chosen and was best, and the planned tardiness Selection saved against EDD;
@@ -109,7 +109,7 @@ def init():
 
 if __name__ == '__main__':
     jobs = {'decisions': [('decisions', s, p) for s in SELECTION for p in (OUT / s).iterdir()
-                          if 'select_F0_mean' in p.name and (p / 'service.json').exists()],
+                          if 'algo_selection' in p.name and (p / 'service.json').exists()],
             'carryover': [('carryover', s, p) for s in CARRYOVER for p in (OUT / s).iterdir()
                           if (p / 'service.json').exists()],
             'daily': [('daily', s, p) for s in DAILY for p in (OUT / s).iterdir()

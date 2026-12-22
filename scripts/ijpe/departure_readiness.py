@@ -188,7 +188,7 @@ def summaries(frame: pd.DataFrame, mode: str) -> tuple[pd.DataFrame, pd.DataFram
         mean_exact_same_day_delay_min=("mean_exact_same_day_delay_min", "mean"),
         on_time_departure_proportion=("on_time_proportion", "mean")
     ).reset_index()
-    reference = "EDD" if mode == "rq1" else "edd_F0"
+    reference = "EDD" if mode == "rq1" else "algo_edd"
     paired = []
     for (scenario, volume, kind, event), group in by_seed.groupby(
             ["scenario", "volume", "group_type", "event"], dropna=False):
@@ -320,7 +320,7 @@ def main() -> None:
         "groups_not_ready", "affected_groups_not_ready",
         "unaffected_groups_not_ready"]].mean().reset_index().to_csv(
             args.out / "weekly_not_ready_summary.csv", index=False)
-    reference = "EDD" if args.mode == "rq1" else "edd_F0"
+    reference = "EDD" if args.mode == "rq1" else "algo_edd"
     weekly_pairs = []
     for (case, volume), group in weekly.groupby(["scenario", "volume"]):
         baseline = group[group.policy == reference].set_index("seed")

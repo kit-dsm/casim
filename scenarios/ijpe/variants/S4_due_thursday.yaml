@@ -5,7 +5,7 @@
 # They keep Thursday's 10:00 departure and 09:30 picking deadline.
 # The week releases orders on their own day; whether the warehouse already
 # picks next-day volume ahead is not in the export.
-# Full warehouse volume: scenario4_full.
+# Full warehouse volume: S4_due_thursday_full.
 source:
   disruptions:
     scenario4:

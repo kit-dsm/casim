@@ -18,11 +18,11 @@ lines = pd.read_csv(data / "lines.csv", usecols=["order_id", "quantity"])
 quantities = lines.groupby("order_id").quantity.agg(["size", "sum"])
 lists = pd.read_csv(data / "lists.csv")
 named = {name: set(g.order_id.astype(int)) for name, g in lists.groupby("list")}
-variants = {"S1": "scenario1", "S1_full": "scenario1_full",
-            "S2": "scenario2", "S2_full": "scenario2_full",
-            "S3": "scenario3", "S3_full": "scenario3_full",
-            "S4": "scenario4", "S4_full": "scenario4_full",
-            "S24": "scenario2_and_4", "S24_full": "scenario2_and_4_full"}
+variants = {"S1": "S1", "S1_full": "S1_full",
+            "S2": "S2", "S2_full": "S2_full",
+            "S3": "S3", "S3_full": "S3_full",
+            "S4": "S4_due_thursday", "S4_full": "S4_due_thursday_full",
+            "S24": "S2_S4_due_thursday", "S24_full": "S2_S4_due_thursday_full"}
 rows = []
 for case, variant in variants.items():
     cfg = compose_scenario(scenario, [f"variants={variant}"])

@@ -41,8 +41,8 @@ def assignment_hash(orders: pd.DataFrame) -> str:
 def verify() -> None:
     files = SCENARIO / "decisions"
     for base, expanded, selected in (
-            ("select_F0_mean", "select_F0_expanded", ("replan",)),
-            ("submitted_rebalance", "submitted_rebalance_expanded", PUSH_DECISIONS)):
+            ("algo_selection", "select_F0_expanded", ("replan",)),
+            ("replan_rebalance", "replan_rebalance_expanded", PUSH_DECISIONS)):
         old = OmegaConf.to_container(OmegaConf.load(files / f"{base}.yaml"))
         new = OmegaConf.to_container(OmegaConf.load(files / f"{expanded}.yaml"))
         assert old.keys() == new.keys()
@@ -50,7 +50,7 @@ def verify() -> None:
             if decision in selected:
                 original = old[decision]["solver"]["repo"]["components"]
                 expanded_list = new[decision]["solver"]["repo"]["components"]
-                expected = ([*original, *COMPONENTS[3:]] if base == "select_F0_mean"
+                expected = ([*original, *COMPONENTS[3:]] if base == "algo_selection"
                             else [*original, *COMPONENTS[1:]])
                 assert expanded_list == expected, (expanded, decision)
                 new[decision]["solver"]["repo"]["components"] = original
@@ -126,12 +126,12 @@ def expanded() -> pd.DataFrame:
 def compare(output: Path) -> None:
     rq2 = pd.read_csv(OUTPUTS / "report" / "selection" / "runs_select_common.csv")
     rq2 = rq2[(rq2.scenario.isin(CASES)) & rq2.seed.isin(SEEDS)
-              & rq2.policy.isin(("edd_F0", "select_F0_mean"))]
+              & rq2.policy.isin(("algo_edd", "algo_selection"))]
     assert len(rq2) == 40
     assert rq2.groupby("scenario").input_hash.nunique().eq(1).all()
     assert rq2.groupby("scenario").config_hash.nunique().eq(1).all()
     prior = rq2.assign(method=rq2.policy.map({
-        "edd_F0": "fixed_immediate", "select_F0_mean": "restricted_immediate"}))
+        "algo_edd": "fixed_immediate", "algo_selection": "restricted_immediate"}))
     prior = prior.rename(columns={"late": "late_orders", "tard_min": "tardiness_min"})
     prior["assignment_hash"] = prior.run_dir.map(
         lambda path: assignment_hash(orders_of(OUTPUTS / path)))

@@ -3,9 +3,9 @@
 Per case and policy: late orders and minutes late over the week (shift-bounded, as in
 Part II), late affected orders, and for a selection how often each candidate was chosen at
 the pull decision ("replan") and how often the candidates' scores differed. Each policy is
-paired with every fixed policy of the same case and seed (EDD pull ``edd``, EDD-SPT pull
-``edd_spt``, give-up pull ``giveup_F0`` where it ran); sweep ``rolling_f0_check`` shows that
-the selection's own EDD pull (``edd_F0``) gives the same runs as ``edd``.
+paired with every fixed policy of the same case and seed (EDD pull ``edd_pull``, EDD-SPT pull
+``edd_spt``, give-up pull ``algo_giveup`` where it ran); sweep ``rolling_f0_check`` shows that
+the selection's own EDD pull (``algo_edd``) gives the same runs as ``edd_pull``.
 
 Tables, written to ``outputs/report/selection/`` (suffix: the sweeps when given):
 
@@ -51,9 +51,9 @@ SUFFIX = "" if len(sys.argv) <= 1 else "_" + "_".join(SWEEPS)
 TABLES = OUTPUTS / "report" / "selection"
 SHORT = {"tardiness": "tard", "late_orders_then_tardiness": "late>tard"}
 CANDIDATES = ("EDD", "EDDThenSPT", "EDDGiveUp")
-FIXED = ("edd_F0", "edd_spt_F0", "giveup_F0", "edd", "edd_spt")
-MANUSCRIPT = {"edd_F0": "Fixed EDD", "edd_spt_F0": "Fixed EDD-SPT", "giveup_F0": "Fixed Give-up",
-              "select_F0_mean": "Dynamic selection", "edd": "EDD pull (idle pickers only)",
+FIXED = ("algo_edd", "algo_edd_spt", "algo_giveup", "edd_pull", "edd_spt")
+MANUSCRIPT = {"algo_edd": "Fixed EDD", "algo_edd_spt": "Fixed EDD-SPT", "algo_giveup": "Fixed Give-up",
+              "algo_selection": "Dynamic selection", "edd_pull": "EDD pull (idle pickers only)",
               "edd_spt": "EDD-SPT pull (idle pickers only)"}
 PULL = ("replan", "ORSP")
 MEASURES = ("late", "tard_min", "aff_late", "aff_tard_min", "handed_over", "open_late")
@@ -61,7 +61,7 @@ DAY = 86400.0
 
 
 def decisions_of(out) -> pd.DataFrame:
-    """The pull decisions of a run ("replan"; "ORSP" in ``edd`` and ``edd_spt``): per decision
+    """The pull decisions of a run ("replan"; "ORSP" in ``edd_pull`` and ``edd_spt``): per decision
     the candidates' scores (seconds of planned tardiness, by candidate), the candidate chosen
     and the solver's time."""
     data = json.loads((out / "decisions.json").read_text())

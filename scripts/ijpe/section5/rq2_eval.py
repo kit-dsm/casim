@@ -6,7 +6,7 @@ M=Path('scenarios/ijpe')
 C=pd.read_csv(M/'data/canonical/orders.csv',dtype=str).set_index('order_id').customer
 rows=[]
 # The no-reaction and rebalance sweeps do not name the policy in their run folders.
-POLICY={'final_noreact':'no_reaction','final_notice_rebalance':'submitted_rebalance'}
+POLICY={'final_noreact':'no_reaction','final_notice_rebalance':'replan_rebalance'}
 for S in ('final_notice','final_noreact','final_notice_rebalance'):
     if not (M/'outputs'/S).exists(): continue
     for p in (M/'outputs'/S).iterdir():
@@ -22,6 +22,6 @@ pd.set_option('display.width',200); print(t.round(2).to_string())
 def ci(x): h=stats.t.ppf(.975,len(x)-1)*x.std(ddof=1)/len(x)**.5; return f'{x.mean():.2f} [{x.mean()-h:.2f}, {x.mean()+h:.2f}] n={len(x)}'
 w=d.pivot_table(index=['sc','vol','time','notice','staff','seed'],columns='pol',values='late')
 for k,x in w.groupby(level=[0,1,2,3,4]):
-    if {'submitted','edd'}<=set(x): 
-        y=(x.submitted-x.edd).dropna()
+    if {'replan','edd_pull'}<=set(x):
+        y=(x.replan-x.edd_pull).dropna()
         if len(y)>1: print(*k,'Replan - pull',ci(y))

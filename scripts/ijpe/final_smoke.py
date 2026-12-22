@@ -14,10 +14,10 @@ old = scenario / "outputs"
 base = compose_scenario(scenario, ["sweep=final_rq1"])
 tasks = {name: overrides for name, overrides in sweep_overrides(base)}
 selected = (
-    "scenario=base,decisions=edd,seed=0",
-    "scenario=S2_full,decisions=edd,seed=0",
-    "scenario=S4_full,decisions=edd,seed=0",
-    "scenario=S24_full,decisions=edd,seed=0",
+    "scenario=base,decisions=edd_pull,seed=0",
+    "scenario=S2_full,decisions=edd_pull,seed=0",
+    "scenario=S4_full,decisions=edd_pull,seed=0",
+    "scenario=S24_full,decisions=edd_pull,seed=0",
 )
 for name in selected:
     path = root / name

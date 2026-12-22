@@ -23,9 +23,9 @@ import pandas as pd
 
 from scripts.ijpe import OUTPUTS, ROOT
 
-CONFIGS = ("edd_F0", "edd_spt_F0", "giveup_F0", "select_F0_mean")
+CONFIGS = ("algo_edd", "algo_edd_spt", "algo_giveup", "algo_selection")
 REPETITIONS = int(sys.argv[1]) if len(sys.argv) > 1 else 2
-CASE = ("S2_full", "scenario2_full", 0)
+CASE = ("S2_full", "S2_full", 0)
 
 
 def processor() -> str:

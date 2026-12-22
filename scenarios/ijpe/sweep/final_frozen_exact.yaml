@@ -1,6 +1,6 @@
 # Appendix: full-volume S1 with processing times equal to their planning estimates.
 scenario:
-  S1_full: {variants: scenario1_full}
-decisions: [edd, rolling_F10, rolling_F30, rolling_F60]
+  S1_full: {variants: S1_full}
+decisions: [edd_pull, frozen_F10, frozen_F30, frozen_F60]
 source.times.process: expected
 source.times.seed: [0]

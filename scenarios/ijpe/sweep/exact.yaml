@@ -5,16 +5,16 @@
 # seeds check that (their outputs must be identical), the report reads seed 0.
 scenario:
   base: {}
-  S1: {variants: scenario1}
-  S1_full: {variants: scenario1_full}
-  S2: {variants: scenario2}
-  S2_full: {variants: scenario2_full}
-  S3: {variants: scenario3}
-  S3_full: {variants: scenario3_full}
-  S4: {variants: scenario4}
-  S4_full: {variants: scenario4_full}
-  S24: {variants: scenario2_and_4}
-  S24_full: {variants: scenario2_and_4_full}
-decisions: [edd, submitted, append_only, no_reaction, rolling, rebalance]
+  S1: {variants: S1}
+  S1_full: {variants: S1_full}
+  S2: {variants: S2}
+  S2_full: {variants: S2_full}
+  S3: {variants: S3}
+  S3_full: {variants: S3_full}
+  S4: {variants: S4_due_thursday}
+  S4_full: {variants: S4_due_thursday_full}
+  S24: {variants: S2_S4_due_thursday}
+  S24_full: {variants: S2_S4_due_thursday_full}
+decisions: [edd_pull, replan, append_only, no_reaction, rolling, rebalance]
 source.times.process: expected
 source.times.seed: [0, 1]

@@ -10,7 +10,7 @@ def run(p):
     wed=o[o.affected&((o.due_date%86400).round()==14.5*3600)]
     return dict(late=g.late.sum(),aff_late=(g.late&g.a).sum(),aff=g.a.sum(),other=(g.late&~g.a).sum(),moved=len(wed),moved_ok=(~wed.late).sum())
 # The no-reaction and rebalance sweeps do not name the policy in their run folders.
-POLICY={'final_noreact':'no_reaction','final_notice_rebalance':'submitted_rebalance'}
+POLICY={'final_noreact':'no_reaction','final_notice_rebalance':'replan_rebalance'}
 for root,s in [(Path('.'),x) for x in sys.argv[1:]]:
     R=[]
     for p in (root/'scenarios/ijpe/outputs'/s).iterdir():
@@ -19,7 +19,7 @@ for root,s in [(Path('.'),x) for x in sys.argv[1:]]:
         R.append(dict(case=case+('|'+k['time'] if 'time' in k else ''),pol=k.get('decisions',POLICY.get(s,'no_reaction')),seed=int(next(v for q,v in k.items() if 'seed' in q)),**run(p)))
     d=pd.DataFrame(R); print(f'\n##### {s}: {len(d)} runs')
     pd.set_option('display.width',200); print(d.drop(columns='seed').groupby(['case','pol']).agg(n=('late','size'),**{c:(c,'mean') for c in ('late','aff_late','aff','other','moved','moved_ok')}).round(2).to_string())
-    w=d.pivot(index=['case','seed'],columns='pol',values='late'); ref='edd' if 'edd' in w else 'edd_F0' if 'edd_F0' in w else None
+    w=d.pivot(index=['case','seed'],columns='pol',values='late'); ref='edd_pull' if 'edd_pull' in w else 'algo_edd' if 'algo_edd' in w else None
     if ref:
         for q in [c for c in w if c!=ref]:
             for c,x in (w[q]-w[ref]).dropna().groupby('case'):

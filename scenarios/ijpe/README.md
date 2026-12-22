@@ -66,49 +66,43 @@ area (`*_full`, a stress test). Every deadline is the departure minus 30 minutes
 
 | Variant | Rule |
 |---|---|
-| `scenario1` | Monday 07:30: stores of the 14:00 slot, 8 orders, now leaving at 10:00 |
-| `scenario2` | Thursday 09:30: stores of the 14:00 slot, 7 orders, now leaving at 11:00 |
-| `scenario2_short` | the same, requested at 10:30 |
-| `scenario3` | Wednesday 08:30: one new store order from the generator, leaving at 10:00 |
-| `scenario4` | Thursday's stores of the 10:00 slot, 14 orders, picked on Wednesday from 06:30 |
-| `scenario2_and_4` | both; the two selections share no order |
-| `*_shift_end` | Scenario 4 with the moved orders due at the end of Wednesday's shift |
+| `S1` | Monday 07:30: stores of the 14:00 slot, 8 orders, now leaving at 10:00 |
+| `S2` | Thursday 09:30: stores of the 14:00 slot, 7 orders, now leaving at 11:00 |
+| `S2_short` | the same, requested at 10:30 |
+| `S3` | Wednesday 08:30: one new store order from the generator, leaving at 10:00 |
+| `S4` | Thursday's stores of the 10:00 slot, 14 orders, released on Wednesday at 06:30 and due at the end of Wednesday's shift (14:30) |
+| `S2_S4` | `S2` and `S4` together; the two selections share no order |
+| `S4_due_thursday`, `S2_S4_due_thursday` | as `S4` and `S2_S4`, but the moved orders stay due at 09:30 on Thursday |
 
-Every variant except `scenario2_short` also exists at full volume (`_full`).
+Every variant except `S2_short` also exists at full volume (`_full`).
 
 ## Decisions
 
 | Decision | Policy |
 |---|---|
-| `edd` (default) | EDD pull: each idle picker takes the open tour due first |
+| `edd_pull` (default) | EDD pull: each idle picker takes the open tour due first |
+| `no_reaction` | push: plan at shift start, keep the assignments; tours released later wait for the next shift |
+| `append_only` | push: tours released during the shift join the end of the queues |
+| `replan` | push: plan at shift start, re-plan every unstarted tour at a disruption |
+| `replan_rebalance` | `replan`, and an idle picker takes tours waiting elsewhere |
+| `frozen_F10`, `_F30`, `_F60` | rolling schedule with a frozen interval of F minutes |
+| `algo_edd`, `algo_edd_spt`, `algo_giveup` | one tour at a time with the scheduling algorithm EDD, EDD-SPT or Give-up |
+| `algo_selection` | the same, choosing among the three by planned tardiness |
 | `edd_spt` | EDD pull, shortest tour first among tours due at the same time |
-| `edd_F0` | EDD pull as a rolling schedule with a frozen interval of 0 (one candidate) |
-| `select_F0_mean` | as `edd_F0`, choosing between EDD, EDD-SPT and give-up by the ranker |
-| `submitted` | push: plan at shift start, re-plan every unstarted tour at a disruption |
-| `append_only`, `no_reaction` | push without revising committed tours |
 | `rolling` | push, each decision commits the next tour of every picker |
 | `rebalance` | push without reaction; an idle picker takes tours waiting elsewhere |
-| `submitted_rebalance` | `submitted` and `rebalance` together |
-| `rolling_F10`, `_F30`, `_F60` | rolling schedule with a frozen interval of F minutes |
 
-Tours are fixed pick lists of one order, routed once with U-shape.
+The variants `S1` to `S2_S4` and the decisions in the first eight rows carry the names of the
+paper (S2+S4 is `S2_S4`). Tours are fixed pick lists of one order, routed once with U-shape.
 
-## The paper's names
+## Reproducing the paper
 
-| Paper | Configuration |
-|---|---|
-| No reaction, Replan, Replan + rebalance, EDD pull | `decisions=no_reaction`, `submitted`, `submitted_rebalance`, `edd` |
-| Append only; frozen interval F = 10, 30, 60 min | `append_only`; `rolling_F10`, `rolling_F30`, `rolling_F60` |
-| EDD, EDD-SPT, Give-up, Selection (Appendix D) | `edd_F0`, `edd_spt_F0`, `giveup_F0`, `select_F0_mean` |
-| S1, S2, S3 at realistic and full volume | `variants=scenario1`, `scenario1_full`, ... `scenario3_full` |
-| S4 and S2+S4 (deadline Wednesday 14:30) | `scenario4_shift_end`, `scenario2_and_4_shift_end` and their `_full` |
-| Without long intervals | `source.times.fit=non_picking/week_without_long_gaps.json` |
-
-The paper's numbers come from the sweeps `sweep/final_*.yaml` and the scripts in
-`scripts/ijpe/section5/`, run from the checkout root: `section5.py` (late store deliveries and
-truck waiting time per run), `rq2_eval.py` (notice time, volume and staffing),
-`summarize_raw.py` (scheduling decisions, carry-over, separate days) and `frozen_eval.py`
-(frozen interval, with `PYTHONPATH=scripts/ijpe/section5`).
+The paper's numbers come from the sweeps `sweep/final_*.yaml`; runs without the long intervals
+of 10 minutes or more use `source.times.fit=non_picking/week_without_long_gaps.json`. The
+scripts in `scripts/ijpe/section5/` evaluate them, run from the checkout root: `section5.py`
+(late store deliveries and truck waiting time per run), `rq2_eval.py` (notice time, volume and
+staffing), `summarize_raw.py` (scheduling decisions, carry-over, separate days) and
+`frozen_eval.py` (frozen interval, with `PYTHONPATH=scripts/ijpe/section5`).
 
 The validation (Figures 3, 5 and 6) comes from the sweeps `holdout` and `throughput` and
 `scripts/ijpe/generate_ijpe_figures.py` (`scripts/ijpe/README_figures.md`); it needs the
@@ -152,7 +146,7 @@ Reports write aggregate tables to `outputs/report/` and figures to `outputs/repo
 A single run:
 
 ```bash
-uv run python -m casim run scenarios/ijpe decisions=submitted variants=scenario4 source.times.seed=7
+uv run python -m casim run scenarios/ijpe decisions=replan variants=S4 source.times.seed=7
 ```
 
 Times in the outputs are seconds from midnight of the first simulated day (Saturday 00:00);

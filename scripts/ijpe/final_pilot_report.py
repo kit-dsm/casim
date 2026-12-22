@@ -64,9 +64,9 @@ for case in ("S2_full", "S4_full"):
                          "order_count": len(orders),
                          **{f"selected_{name}": counts[name] for name in SCHEDULERS}})
         for method, sweep, label in (
-                ("fixed_immediate", "final_rq2", "edd_F0"),
-                ("restricted_immediate", "final_rq2", "select_F0_mean"),
-                ("fixed_push", "final_rq1", "submitted_rebalance")):
+                ("fixed_immediate", "final_rq2", "algo_edd"),
+                ("restricted_immediate", "final_rq2", "algo_selection"),
+                ("fixed_push", "final_rq1", "replan_rebalance")):
             path = OUTPUTS / sweep / f"scenario={case},decisions={label},seed={seed}"
             assert (path / "service.json").exists(), path
             orders = orders_of(path)

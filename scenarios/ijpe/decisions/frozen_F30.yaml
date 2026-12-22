@@ -1,5 +1,5 @@
-# Push, rolling schedule with a frozen interval of F = 10 minutes (rolling_F10,
-# rolling_F30, rolling_F60 differ only in F). "batch" puts the orders that
+# Push, rolling schedule with a frozen interval of F = 30 minutes (frozen_F10,
+# frozen_F30, frozen_F60 differ only in F). "batch" puts the orders that
 # arrive (the daily release, an injected or a moved order) into their recorded
 # tours (one per order), routes them (U-shape) and schedules them (EDD) after the
 # committed queue of each present picker, and commits nothing. "replan"
@@ -72,7 +72,7 @@ replan:
       - casim.pipelines.subproblems.scheduling.EDDScheduler
   commitment_policy:
     _target_: casim.decision_engine.commitment_policies.WindowCommitmentPolicy
-    within_s: 600               # F: commit every tour planned to start within 10 min; reconsider when the next one enters
+    within_s: 1800              # F: commit every tour planned to start within 30 min; reconsider when the next one enters
   precedence: 10
   triggers:
   - PickerArrival

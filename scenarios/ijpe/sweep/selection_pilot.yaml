@@ -1,9 +1,9 @@
 # Seven scheduling candidates of the two decision policies.
 scenario:
-  S2_full: {variants: scenario2_full}
-  S4_full: {variants: scenario4_full}
+  S2_full: {variants: S2_full}
+  S4_full: {variants: S4_due_thursday_full}
 policy:
   immediate: {decisions: select_F0_expanded}
-  replan_rebalance: {decisions: submitted_rebalance_expanded}
+  replan_rebalance: {decisions: replan_rebalance_expanded}
 data_card.objective: tardiness
 source.times.seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]

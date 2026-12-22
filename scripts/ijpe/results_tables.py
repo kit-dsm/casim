@@ -28,11 +28,11 @@ POLICIES = ["No reaction", "Replan", "Replan + rebalance", "Rolling", "EDD pull"
 APPENDIX_POLICIES = [*POLICIES, "Append only"]
 CASES = [(s, v) for v in ("realistic", "full") for s in ("S1", "S2", "S3", "S4", "S24")]
 CASE_NAME = {"S1": "S1", "S2": "S2", "S3": "S3", "S4": "S4", "S24": "S2+S4"}
-CONFIGS = ["edd_F0", "edd_spt_F0", "giveup_F0", "select_F0_mean"]
-CONFIG_NAME = {"edd_F0": "Fixed EDD", "edd_spt_F0": "Fixed EDD-SPT",
-               "giveup_F0": "Fixed Give-up", "select_F0_mean": "Dynamic selection"}
-SHORT = {"edd_F0": "EDD", "edd_spt_F0": "EDD-SPT", "giveup_F0": "Give-up",
-         "select_F0_mean": "Selection"}
+CONFIGS = ["algo_edd", "algo_edd_spt", "algo_giveup", "algo_selection"]
+CONFIG_NAME = {"algo_edd": "Fixed EDD", "algo_edd_spt": "Fixed EDD-SPT",
+               "algo_giveup": "Fixed Give-up", "algo_selection": "Dynamic selection"}
+SHORT = {"algo_edd": "EDD", "algo_edd_spt": "EDD-SPT", "algo_giveup": "Give-up",
+         "algo_selection": "Selection"}
 SWEEP_CASES = ["base", "S1", "S2", "S3", "S4", "S24", "S1_full", "S2_full", "S3_full",
                "S4_full", "S24_full"]
 SOURCES: list[dict] = []
@@ -301,12 +301,12 @@ def rq2_tables(sweep: str, runs: pd.DataFrame, paired: pd.DataFrame,
 
     body = []
     for case in SWEEP_CASES:
-        p = paired[(paired.scenario == case) & (paired.policy == "select_F0_mean")]
+        p = paired[(paired.scenario == case) & (paired.policy == "algo_selection")]
         if p.empty:
             continue
         if body:
             body.append(r"\addlinespace")
-        for i, against in enumerate([c for c in CONFIGS if c != "select_F0_mean"]):
+        for i, against in enumerate([c for c in CONFIGS if c != "algo_selection"]):
             row = [case_label(case) if i == 0 else "", SHORT[against]]
             for measure, digits in (("late", 2), ("tard_min", 1)):
                 q = p[(p.against == against) & (p.measure == measure)]
@@ -316,11 +316,11 @@ def rq2_tables(sweep: str, runs: pd.DataFrame, paired: pd.DataFrame,
                 q = q.iloc[0]
                 row.append(note("tab:rq2-paired", f"{case} vs {against}", f"{measure} diff",
                                 ci(q["diff"], q.ci_low, q.ci_high, digits), src_p,
-                                f"scenario={case}, policy=select_F0_mean, against={against}, "
+                                f"scenario={case}, policy=algo_selection, against={against}, "
                                 f"measure={measure}", "diff, ci_low, ci_high (95% t)"))
                 row.append(note("tab:rq2-paired", f"{case} vs {against}", f"{measure} b/e/w",
                                 f"{q.first_less}/{q.equal}/{q.first_more}", src_p,
-                                f"scenario={case}, policy=select_F0_mean, against={against}, "
+                                f"scenario={case}, policy=algo_selection, against={against}, "
                                 f"measure={measure}", "first_less/equal/first_more"))
             body.append(" & ".join(row) + r" \\")
     header = [r" & & \multicolumn{2}{c}{Late orders} & \multicolumn{2}{c}{Tardiness (min)} \\",
@@ -387,16 +387,16 @@ def rq2_nogaps(runs: pd.DataFrame, paired: pd.DataFrame) -> None:
         g = runs[runs.scenario == case]
         row = [case_label(case)]
         for measure, digits in (("late", 2), ("tard_min", 1)):
-            for config in ("edd_F0", "select_F0_mean"):
+            for config in ("algo_edd", "algo_selection"):
                 v = g[g.policy == config][measure].mean()
                 row.append(note("tab:rq2-nogaps", case, f"{measure} {SHORT[config]}",
                                 num(v, digits), src_r, f"scenario={case}, policy={config}",
                                 f"mean of {measure}"))
-            q = paired[(paired.scenario == case) & (paired.policy == "select_F0_mean")
-                       & (paired.against == "edd_F0") & (paired.measure == measure)].iloc[0]
+            q = paired[(paired.scenario == case) & (paired.policy == "algo_selection")
+                       & (paired.against == "algo_edd") & (paired.measure == measure)].iloc[0]
             row.append(note("tab:rq2-nogaps", case, f"{measure} diff",
                             ci(q["diff"], q.ci_low, q.ci_high, digits), src_p,
-                            f"scenario={case}, policy=select_F0_mean, against=edd_F0, "
+                            f"scenario={case}, policy=algo_selection, against=algo_edd, "
                             f"measure={measure}", "diff [ci_low, ci_high] (95% t)"))
         body.append(" & ".join(row) + r" \\")
     header = [r" & \multicolumn{3}{c}{Late orders per week} & "

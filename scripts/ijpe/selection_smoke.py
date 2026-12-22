@@ -20,7 +20,7 @@ from scripts.ijpe import OUTPUTS
 from scripts.ijpe.report import runs
 
 SWEEP = sys.argv[1] if len(sys.argv) > 1 else "select_common_smoke"   # an outputs folder
-EXPECTED = {"edd_F0": 1, "edd_spt_F0": 1, "giveup_F0": 1, "select_F0_mean": 3}
+EXPECTED = {"algo_edd": 1, "algo_edd_spt": 1, "algo_giveup": 1, "algo_selection": 3}
 
 
 def check(path) -> dict:

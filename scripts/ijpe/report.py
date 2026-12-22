@@ -551,8 +551,8 @@ def validation() -> None:
 # late, and if it is still open at the end of its due day it is handed over to the late
 # shift.
 
-POLICIES = {"edd": "EDD", "submitted": "SUB", "append_only": "APP", "no_reaction": "NOR",
-            "rolling": "ROL", "rebalance": "REB", "submitted_rebalance": "SR"}
+POLICIES = {"edd_pull": "EDD", "replan": "SUB", "append_only": "APP", "no_reaction": "NOR",
+            "rolling": "ROL", "rebalance": "REB", "replan_rebalance": "SR"}
 NOON = 12 * 3600.0
 # The sensitivity settings in the order of every table and figure, grouped by what they
 # change: the work (capacity, from the most slack to the least: the busy share of the
@@ -1125,7 +1125,7 @@ def tradeoff_figure(panels: list[list[tuple[pd.DataFrame, str | None]]], stem: s
     plt.rcParams.update({"font.size": 9, "axes.titlesize": 9.5, "legend.fontsize": 8.5})
     known = {p for p, *_ in TRADEOFF_POLICIES}
     policies = set().union(*(set(cell["policy"]) for row in panels for cell, _ in row))
-    # Policies of another sweep (``rolling_F10``) under their decisions name, in ink.
+    # Policies of another sweep (``frozen_F10``) under their decisions name, in ink.
     styles = TRADEOFF_POLICIES + tuple(
         (pol, INK, marker, pol) for pol, marker in zip(sorted(policies - known), "XhP*p"))
     ncols = max(len(row) for row in panels)
@@ -1217,7 +1217,7 @@ def rolling_f0_check() -> None:
     must equal those of sweep part2 under edd with the same case and seed. Table
     ``rolling_f0_check``: per run, whether they are identical, and if not, how many orders
     complete at another time and the first of them."""
-    edd = runs("part2").query("decisions == 'edd'").set_index(["scenario", "seed"])["path"]
+    edd = runs("part2").query("decisions == 'edd_pull'").set_index(["scenario", "seed"])["path"]
     rows = []
     for row in runs("rolling_f0_check").itertuples():
         ref = edd[(row.scenario, row.seed)]
@@ -1253,7 +1253,7 @@ def push() -> None:
     events = {name: request(case) for name, case in sweep("part2")["scenario"].items()
               if name != "base"}
     frame = cases_of(pd.concat([runs("part2"), runs("replan_rebalance").assign(
-        decisions="submitted_rebalance")]).assign(setting="main"))
+        decisions="replan_rebalance")]).assign(setting="main"))
     frame = frame[frame["policy"].isin({"EDD", "SUB", "REB", "SR"})]
     base = frame[frame["scenario"] == "base"].set_index(["policy", "seed"])["path"]
     p = pd.DataFrame([
@@ -1309,7 +1309,7 @@ def policy_kpis() -> None:
     events = {name: request(case) for name, case in sweep("part2")["scenario"].items()
               if name != "base"}
     frame = cases_of(pd.concat([runs("part2"), runs("replan_rebalance").assign(
-        decisions="submitted_rebalance")]).assign(setting="main"))
+        decisions="replan_rebalance")]).assign(setting="main"))
     frame = frame[frame["policy"].isin(KPI_POLICIES)].reset_index(drop=True)
     base = frame[frame["scenario"] == "base"].set_index(["policy", "seed"])["path"]
     picker_days = int(sum(SOURCE.roster.pickers))
@@ -1488,7 +1488,7 @@ def exact() -> None:
 # append only are reference points from the same tables. Commitment depth: at each commit,
 # the committed tours of that picker waiting to start (committed, not started), the new one
 # included if it waits; commit to start: from a tour's commit to its start.
-ROLLING = {"rolling_F10": "F10", "rolling_F30": "F30", "rolling_F60": "F60"}
+ROLLING = {"frozen_F10": "F10", "frozen_F30": "F30", "frozen_F60": "F60"}
 ROLLING_MEASURES = {k: EXACT_MEASURES[k] for k in
                     ("aff_on_time", "late_shift", "open_late", "idle_while_waiting_min")}
 ROLLING_REFERENCES = ("SUB", "APP")
