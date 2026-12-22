@@ -1482,7 +1482,7 @@ def exact() -> None:
         print(g.drop(columns="measure").to_string(index=False))
 
 
-# The rolling schedule with a frozen interval F (decisions/rolling_F*.yaml; sweeps
+# The rolling schedule with a frozen interval F (decisions/frozen_F*.yaml; sweeps
 # rolling_F, 50 seeds, and rolling_F_exact, the exact-forecast world) against EDD pull,
 # paired by case and seed: drawn against part2, exact against sweep exact. Re-plan and
 # append only are reference points from the same tables. Commitment depth: at each commit,

@@ -37,7 +37,7 @@ for t in('ref','nogaps'):
       for p in P:
         a=r[(r.time==t)&(r.case=='S2'+v)&(r.pol==p)].set_index('seed')[m]; b=r[(r.time==t)&(r.case=='S24'+v)&(r.pol==p)].set_index('seed')[m]; print(t,'S2'+v,m,p,f'{a.mean():.2f} -> {b.mean():.2f}',ci(a-b))
 print('\n== append, rolling'); print(d[(d.time=='ref')&d.pol.isin(['append_only','frozen_F10','frozen_F30','frozen_F60','rolling','edd_pull'])].pivot_table(index=['src','case'],columns='pol',values=['late','aff_late']).round(2).to_string()); print(sorted(d.pol.unique()))
-s=d[d.pol.str.contains('F0')]; s=s[~((s.src=='final_rq2')&s.case.str.startswith(('S4','S24')))]
+s=d[d.pol.str.startswith('algo_')]; s=s[~((s.src=='final_rq2')&s.case.str.startswith(('S4','S24')))]
 for m in('late','aff_late','wait'): print('\n== algos',m); print(s.pivot_table(index='case',columns='pol',values=m).round(2).to_string())
 for c,x in s.groupby('case'):
     w=x.pivot(index='seed',columns='pol',values='late'); ww=x.pivot(index='seed',columns='pol',values='wait'); print(c,*[f'{p}: {ci(w[p]-w.algo_edd)}' for p in w if p!='algo_edd'],'| wait sel',ci(ww.algo_selection-ww.algo_edd) if 'algo_selection' in ww else '')

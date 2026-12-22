@@ -309,7 +309,7 @@ def main() -> None:
                      "input_hash": hashes["input_hash"].get(key, ""),
                      "code_state": state, "run_dir": r.path.relative_to(OUTPUTS).as_posix(),
                      **values})
-        if r.policy.startswith("select"):
+        if "select" in r.policy:
             logs.setdefault((r.scenario, r.policy), []).append(log)
             full.setdefault((r.scenario, r.policy), []).append(full_log(r.path, r.scenario,
                                                                          r.seed))

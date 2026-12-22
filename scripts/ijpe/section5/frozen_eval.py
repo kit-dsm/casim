@@ -25,7 +25,7 @@ if __name__ == '__main__':
         d = pd.DataFrame(q.map(one, J, chunksize=20))
     base = pd.read_csv(OUT / 'section5/section5_runs.csv')
     base = base[(base.src == 'final_rq1') & (base.time == 'ref') & (base.pol == 'edd_pull')]
-    d = pd.concat([base.assign(pol='F0'), d.assign(pol=d.pol.str.replace('rolling_', ''))])
+    d = pd.concat([base.assign(pol='F0'), d.assign(pol=d.pol.str.replace('frozen_', ''))])
     d.to_csv(OUT / 'section5/frozen_runs.csv', index=False)
     t = d[d.time == 'ref'].groupby(['case', 'pol'])[['late', 'aff_late']].mean().unstack().round(2)
     print(t.reindex(['base', 'S1', 'S2', 'S3', 'S1_full', 'S2_full', 'S3_full']).to_string())
