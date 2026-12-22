@@ -19,7 +19,7 @@ def one(a):
     return dict(src=s,time=t or k['time'],case=k.get('scenario') or k.get('case'),pol=pol or k.get('decisions'),seed=int(next(v for q,v in k.items() if 'seed' in q)),
       n=len(g),late=g.late.sum(),aff_late=(g.late&g.a).sum(),other=(g.late&~g.a).sum(),late_ord=int(o.late.sum()),wait=w2.d.max() if len(w2) else np.nan,capped=int(w2.cap.sum()),aff_dl=';'.join(sorted({f'{int(x%86400)//60}' for x in f.due_date})),s2late=w2.groupby('c').late.any().sum() if len(w2) else np.nan)
 if __name__=='__main__':
-    J=[(p,s,t,pol) for s,t,pol in SRC for p in (OUT/s).iterdir() if (p/'service.json').exists()]
+    J=[(p,s,t,pol) for s,t,pol in SRC if (OUT/s).is_dir() for p in (OUT/s).iterdir() if (p/'service.json').exists()]
     with Pool(8) as q: d=pd.DataFrame(q.map(one,J,chunksize=20))
     assert d.pol.notna().all(); assert not d.duplicated(['src','time','case','pol','seed']).any()
     (OUT/'section5').mkdir(exist_ok=True); d.to_csv(OUT/'section5/section5_runs.csv',index=False); print(len(d)); print(d.groupby('src').size()); print(d.groupby(['src','time','case','pol']).size().value_counts())

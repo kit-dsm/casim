@@ -6,7 +6,8 @@ pivot of transport units per day and its lists of disruption orders. It is
 confidential: it is never committed,
 pushed or quoted at order, line or picker level. The user places it here
 under this name; `SHA256SUMS.txt` lists its checksum. There is no public
-source and `scripts/fetch_data.py` cannot restore it.
+source and `scripts/fetch_data.py` cannot restore it. A generated week that runs in its place is
+published separately (`../README.md`).
 
 `scripts.ijpe.wms_export` reads it; `scripts/ijpe/data.py` caches the sheets as parquet in
 `cache/` (also ignored) and writes the canonical tables and the disruption selections:
@@ -33,8 +34,9 @@ script and the data audit (`scripts/ijpe/audit.py`) read the workbook.
 `non_picking/<day>.json` holds the fit of breaks, tour setup and line time for
 each study day on the other five days, written by
 `python -m scripts.ijpe.fit` from the canonical tables, and `week.json` the fit
-on all six days (`non_picking_without_first_lines/`: the same without an
-order's first-line samples, `--without-first-lines`). It holds samples
+on all six days (`week_without_long_gaps.json`: the same without intervals of
+10 minutes or more, `--without-long-gaps`; `non_picking_without_first_lines/`: the same
+without an order's first-line samples, `--without-first-lines`). It holds samples
 taken from the export at picker-day and line level, so it is confidential and
 ignored like the export; rerun the script to restore it.
 
