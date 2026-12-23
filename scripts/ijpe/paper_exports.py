@@ -186,7 +186,7 @@ def part2_exports(p2, effects, absolute, combined, sensitivity):
                 assert abs(x[x.policy.eq(policy)].versus_EDD_pull_on_time_pp.iloc[0] - expected) < .51
     manifest = collateral_manifest + [write("paper_policy_summary.csv", summary,
         ["part2_paired.csv", "part2_effects.csv"], "setting=main; four manuscript policies",
-        "Affected-order on-time fraction and total tardiness per run; collateral change is each run minus its same-policy, same-seed undisturbed baseline; policy contrasts are same-seed differences to EDD pull.",
+        "Affected-order on-time fraction and total tardiness per run; collateral change is each run minus its same-policy, same-seed undisrupted baseline; policy contrasts are same-seed differences to EDD pull.",
         "Arithmetic mean of 50 seed-level run values per scenario, volume and policy.",
         "Single-order S3 absolute rates: exact Clopper-Pearson; all other absolute rates and paired contrasts: two-sided Student t across 50 seed units. S3 discordance has exact McNemar p. A zero-width sample t interval is not certainty.",
         "paper_results.ipynb Part II / paper_exports.part2_exports")]
@@ -203,7 +203,7 @@ def part2_exports(p2, effects, absolute, combined, sensitivity):
     manifest.append(write("paper_baseline.csv", baseline, ["part2_absolute.csv"],
         "scenario=base; setting=main; four manuscript policies",
         "Late orders due within shift; orders open at due-day end with deadline after shift (handed_over); idle picker-minutes while another picker has a committed waiting tour, divided by 60. Tardiness is capped at due-day shift end. No late shift is simulated.",
-        "Arithmetic means over 50 undisturbed weekly runs, one per seed.", "None",
+        "Arithmetic means over 50 undisrupted weekly runs, one per seed.", "None",
         "paper_results.ipynb Part II / paper_exports.part2_exports"))
     contrasts = summary[["scenario", "volume", "policy", "seed_count",
         "versus_EDD_pull_on_time_pp", "versus_EDD_pull_ci_low_pp",
@@ -345,7 +345,7 @@ def part2_exports(p2, effects, absolute, combined, sensitivity):
     ev = pd.DataFrame(evidence)
     manifest.append(write("paper_workload_evidence.csv", ev,
         ["part2_paired.csv", "part2_combined.csv"], "S2 and S4 overload; combined S2+S4 both volumes",
-        "Per-policy run means and same-seed differences; reference is EDD pull for S2/S4 or the same-policy undisturbed run for combined S2+S4. Combined S2_on_time covers S2 orders alone; combined_group_on_time covers both affected groups. Wednesday/Thursday late counts use day and noon deadline partitions. Handed-over difference is weekly, not a Wednesday-only count.",
+        "Per-policy run means and same-seed differences; reference is EDD pull for S2/S4 or the same-policy undisrupted run for combined S2+S4. Combined S2_on_time covers S2 orders alone; combined_group_on_time covers both affected groups. Wednesday/Thursday late counts use day and noon deadline partitions. Handed-over difference is weekly, not a Wednesday-only count.",
         "50 seeds per policy and cell.", "Two-sided Student t interval on paired seed differences.",
         "paper_results.ipynb Part II / paper_exports.part2_exports"))
     combined_s2 = combined[combined.scenario.isin(["S2", "S24"])].copy()
@@ -486,7 +486,7 @@ def rolling_exports(rc, f0, p2, absolute, rolling_runs, exact_runs, exact_refere
     manifest.append(write("paper_frozen_main.csv", freeze,
         ["part2_paired.csv", "part2_absolute.csv", "rolling_runs.csv",
          "rolling_exact_runs.csv", "exact_runs.csv", "rolling_f0_check.csv"],
-        "nominal S3 and S2 F=0/10/30/60; undisturbed queue idle",
+        "nominal S3 and S2 F=0/10/30/60; undisrupted queue idle",
         "Affected-order on-time fraction, or total picker-minutes idle while committed tours wait in another queue.",
         "Stochastic: mean across 50 seeds; deterministic: one run; F=0 verified identical in 110 saved checks.",
         "Stochastic two-sided Student t interval; deterministic none.",

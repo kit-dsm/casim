@@ -2,7 +2,7 @@
 # Scenario 4 read with the moved orders due at the end of Wednesday's shift (14:30;
 # see sweep part2_shift_end): S4 and S2+S4 at both volumes, seeds 0 to 49. Report:
 # python -m scripts.ijpe.report tradeoff:rolling_F_shift_end; each run is paired
-# with the undisturbed run of sweep rolling_F of the same F and seed.
+# with the undisrupted run of sweep rolling_F of the same F and seed.
 scenario:
   S4: {variants: S4}
   S4_full: {variants: S4_full}

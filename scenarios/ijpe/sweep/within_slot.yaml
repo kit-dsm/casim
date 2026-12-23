@@ -2,7 +2,7 @@
 # the shortest tour first among tours due at the same time (edd_spt), on the cases
 # of Part II, 50 process-time seeds (those of sweep part2). Both policies run here,
 # so the pair shares one code state. Each disrupted run is paired with the
-# undisturbed run of the same policy and seed.
+# undisrupted run of the same policy and seed.
 scenario:
   base: {}
   S1: {variants: S1}

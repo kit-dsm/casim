@@ -2,7 +2,7 @@
 # and 60 minutes, on the cases of Part II, 50 process-time seeds (those of sweep part2).
 # Report: python -m scripts.ijpe.report rolling (against EDD pull of part2, paired by
 # case and seed) and tradeoff:rolling_F. Each disrupted run is paired with the
-# undisturbed run of the same F and seed.
+# undisrupted run of the same F and seed.
 scenario:
   base: {}
   S1: {variants: S1}

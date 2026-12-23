@@ -11,7 +11,7 @@ and figures to ``scenarios/ijpe/outputs/report/figures/``:
   and the audit of the synthetic dispatch plan against the WMS
   (``dispatch_plan_audit``);
 - ``part2`` (sweeps ``part2`` and ``sensitivity``):
-  disruptions under six policies, each disrupted run paired with the undisturbed
+  disruptions under six policies, each disrupted run paired with the undisrupted
   run of the same policy, setting and seed;
 - ``push`` (sweep ``replan_rebalance``): push with replanning plus rebalancing against
   its parts and pull; ``push_sensitivity`` (sweep ``push_sensitivity``): push against
@@ -539,7 +539,7 @@ def validation() -> None:
 
 # Part II: disruptions under six policies
 #
-# Delta J = J(policy, scenario) - J(policy, undisturbed), paired by policy, setting and
+# Delta J = J(policy, scenario) - J(policy, undisrupted), paired by policy, setting and
 # seed. Inside the validity envelope are orders whose deadline lies at or before
 # 12:00 of its day; later deadlines are exploratory.
 #
@@ -556,7 +556,7 @@ POLICIES = {"edd_pull": "EDD", "replan": "SUB", "append_only": "APP", "no_reacti
 NOON = 12 * 3600.0
 # The sensitivity settings in the order of every table and figure, grouped by what they
 # change: the work (capacity, from the most slack to the least: the busy share of the
-# undisturbed week rises down the list) or only when orders are due (deadlines, from the
+# undisrupted week rises down the list) or only when orders are due (deadlines, from the
 # loosest to the tightest).
 SETTINGS = {"main": "Main",
             "line_minus10": "Line time -10 %", "speed_plus10": "Walk speed +10 %",
@@ -678,7 +678,7 @@ def idle_while_waiting(out: Path) -> dict:
 
 
 def paired(row, base: Path, event: float, pickers: int) -> dict:
-    """A disrupted run against the undisturbed run of its policy, setting and seed;
+    """A disrupted run against the undisrupted run of its policy, setting and seed;
     ``event`` is the request time, ``pickers`` the pickers rostered on its day."""
     s, b = orders_of(row.path), orders_of(base)
     affected, unaff = s[s["affected"]], s[~s["affected"]]
@@ -813,7 +813,7 @@ def part2() -> None:
 
 
 def busy_shares(frame: pd.DataFrame, rosters: dict) -> pd.DataFrame:
-    """Busy share of the undisturbed week under EDD pull per sensitivity setting, counted as
+    """Busy share of the undisrupted week under EDD pull per sensitivity setting, counted as
     Table 3 counts it (``utilisation``): the sum of tour durations (setup, travel, picks,
     return) over the rostered picker-days times the shift net of the planned breaks, and,
     for reference, times the whole shift. Mean and range over the seeds."""
@@ -821,13 +821,13 @@ def busy_shares(frame: pd.DataFrame, rosters: dict) -> pd.DataFrame:
     net_h = shift_h - BREAKS_H
     rows = []
     for setting, label in SETTINGS.items():
-        undisturbed = frame[(frame["scenario"] == "base") & (frame["policy"] == "EDD")
+        undisrupted = frame[(frame["scenario"] == "base") & (frame["policy"] == "EDD")
                             & (frame["setting"] == setting)].sort_values("seed")
         picker_days = int(sum(rosters[setting].pickers))
         busy_h = np.array([
             (lambda tours: (tours["end"] - tours["start"]).sum() / 3600)(
                 pd.read_csv(path / "facts" / "tours.csv").query("status == 'done'"))
-            for path in undisturbed["path"]])
+            for path in undisrupted["path"]])
         rows.append({"group": SETTING_GROUP[setting] or "Reference", "setting": label,
                      "picker_days": picker_days, "n_seeds": len(busy_h),
                      "busy_net": busy_h.mean() / (picker_days * net_h),
@@ -862,7 +862,7 @@ def idle_table(a: pd.DataFrame) -> pd.DataFrame:
 
 def combined() -> pd.DataFrame:
     """S2+S4: the S2 and S4 orders and Wednesday and Thursday inside the envelope,
-    for the undisturbed week, S2, S4 and S2+S4 of each policy, volume and seed."""
+    for the undisrupted week, S2, S4 and S2+S4 of each policy, volume and seed."""
     frame = part2_runs()
     frame = frame[frame["setting"] == "main"].set_index(["policy", "scenario", "volume", "seed"])
     rows = []
@@ -1005,16 +1005,16 @@ def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
 
 
 # Trade-off between the affected and the unaffected orders (sweep part2, or any sweep with
-# the cases of part2 and an undisturbed run per policy and seed). Each disrupted run is
-# paired with the undisturbed run of its policy and seed; the unaffected orders keep their
+# the cases of part2 and an undisrupted run per policy and seed). Each disrupted run is
+# paired with the undisrupted run of its policy and seed; the unaffected orders keep their
 # deadlines, and before the first request both runs are identical. Shift-bounded as in Part II
 # (``shift_bounded``): an unaffected order is made late if it is late in the disrupted run
-# and on time in the undisturbed one, made on time if the reverse; a deadline after the
+# and on time in the undisrupted one, made on time if the reverse; a deadline after the
 # shift end (15:30) is neither; for those orders the report gives instead the change in how
 # many are handed over to the late shift (open at the end of their due day). Split by
 # deadline: up to 12:00 (09:30, 11:30) and after 12:00 within the shift (13:30). For the
-# unaffected orders on time in both runs and not yet complete at the first request in the undisturbed run, the mean delay of their
-# completion against the undisturbed run, separately for those due on that request's day
+# unaffected orders on time in both runs and not yet complete at the first request in the undisrupted run, the mean delay of their
+# completion against the undisrupted run, separately for those due on that request's day
 # and those due later (for S2+S4 the first request is that of S4, on Wednesday). Every
 # count is already paired, so its 95 % interval is the t-interval of the per-seed values
 # across seeds.
@@ -1032,7 +1032,7 @@ TRADEOFF_POLICIES = (("EDD", BLUE, "o", "EDD pull"), ("ROL", "#1baf7a", "D", "Ro
 
 def unaffected_paired(out: Path, base: Path, event: float) -> dict:
     """The affected orders on time and the unaffected orders made late, made on time and
-    delayed, of a disrupted run against the undisturbed run of its policy and seed."""
+    delayed, of a disrupted run against the undisrupted run of its policy and seed."""
     s, b = orders_of(out), orders_of(base)
     u = s[~s["affected"]]
     ub = b.loc[u.index]
@@ -1071,7 +1071,7 @@ def tradeoff(name: str = "part2") -> None:
     (per case and policy, mean and 95 % interval across seeds), and the figure of the
     trade-off at full volume: unaffected orders made late against affected orders on time.
     ``name`` may join sweeps with "+" (``part2+rolling_F``). A run whose sweep has no
-    undisturbed run of its policy is paired with that of sweep part2 or rolling_F."""
+    undisrupted run of its policy is paired with that of sweep part2 or rolling_F."""
     names = name.split("+")
     raw = pd.concat([runs(n) for n in names], ignore_index=True)
 
@@ -1080,7 +1080,7 @@ def tradeoff(name: str = "part2") -> None:
         return cases_of(raw.assign(setting="main")).assign(policy=policy.to_numpy())
 
     frame = named(raw)
-    # The first disruption, where a run leaves its undisturbed run (for S2+S4, that of S4).
+    # The first disruption, where a run leaves its undisrupted run (for S2+S4, that of S4).
     events = {case: min(at(rule.at) for rule in source_config(c).disruptions.values())
               for n in names for case, c in sweep(n)["scenario"].items() if case != "base"}
     others = [named(runs(n)) for n in ("part2", "rolling_F")
@@ -1169,7 +1169,7 @@ def tradeoff_figure(panels: list[list[tuple[pd.DataFrame, str | None]]], stem: s
 
 # Scenario 4 read two ways: the moved orders due at 09:30 (sweep part2, the default) or at
 # the end of Wednesday's shift, 14:30 (sweep part2_shift_end). Both readings pair each run
-# with the same undisturbed run of part2, so the difference between them is paired by seed.
+# with the same undisrupted run of part2, so the difference between them is paired by seed.
 DEADLINE_READINGS = {"part2": "due 09:30", "part2_shift_end": "due 14:30 (shift end)"}
 
 
@@ -1241,9 +1241,9 @@ def rolling_f0_check() -> None:
 
 # Push (sweeps replan_rebalance and push_sensitivity). replan_rebalance runs push with
 # replanning plus rebalancing (SR) on the cases of Part II; each disrupted run is paired with
-# the undisturbed run of its policy and seed, as in part2, and SR is compared by case and
+# the undisrupted run of its policy and seed, as in part2, and SR is compared by case and
 # seed with replanning alone (SUB), rebalancing alone (REB) and EDD pull. push_sensitivity
-# runs the undisturbed week and Scenario 2 under pull and three push policies in three
+# runs the undisrupted week and Scenario 2 under pull and three push policies in three
 # settings: the main one, setup times without the gaps of 10 minutes or more, and the
 # partner's login-days as roster. Its measures are those of the whole week, shift-bounded;
 # each push policy is compared with EDD pull of the same setting, case and seed. Every table
@@ -1303,7 +1303,7 @@ def policy_kpis() -> None:
     Per run: orders late and minutes late within the shift (shift-bounded), orders open
     and late, orders handed over; picker-hours idle while a committed tour waits in another
     picker's queue; the tour time over the rostered shift time with breaks
-    (``busy_shift``) and without (``busy_net``). Per disrupted run, against the undisturbed
+    (``busy_shift``) and without (``busy_net``). Per disrupted run, against the undisrupted
     run of the same policy and seed (``paired``): affected orders, their on-time share and
     minutes late, and the net change of late and handed-over unaffected orders."""
     events = {name: request(case) for name, case in sweep("part2")["scenario"].items()
@@ -1398,13 +1398,13 @@ def push_sensitivity() -> None:
 # d minus staging. A candidate is read from a run only if its deadline lies before the
 # earliest deadline of the unaffected work still open at the request (the run's
 # validity limit); a later one is not covered. The unaffected orders' lateness is paired
-# with the undisturbed run of the same seed and setting; it is the cost of serving the
+# with the undisrupted run of the same seed and setting; it is the cost of serving the
 # group first, the same for every covered candidate. The capacity check is what a
 # planner could compute at the request without simulation: the expected work EDD must
 # finish before the group is complete (running tours' expected remainder, unstarted
 # orders due no later than the deadline, the affected orders) against the pickers
 # present over the time to the deadline less the breaks; expected order durations are
-# the mean realized tour duration of the order over the undisturbed runs.
+# the mean realized tour duration of the order over the undisrupted runs.
 
 # Exact-forecast reference (sweep exact): the cases and policies of Part II without drawn
 # process times (source.times.process: expected), so execution uses the pickers' planning
@@ -1496,7 +1496,7 @@ ROLLING_REFERENCES = ("SUB", "APP")
 
 def rolling_runs(name: str) -> pd.DataFrame:
     """Every run of a rolling sweep with its measures, paired (affected orders) with the
-    undisturbed run of the same F and seed; and its commitment depth and waits."""
+    undisrupted run of the same F and seed; and its commitment depth and waits."""
     raw = runs(name)
     if "seed" not in raw:        # one seed is no axis of the run names (rolling_F_exact)
         raw["seed"] = 0
@@ -1586,13 +1586,13 @@ DEPARTURE_SETTINGS = {"main": "Request 09:30", "0830": "Request 08:30",
 
 
 def departure_case(name: str) -> tuple[str, str]:
-    """(volume, setting) of a case of sweep departure; volume "" for an undisturbed run."""
+    """(volume, setting) of a case of sweep departure; volume "" for an undisrupted run."""
     volume, _, setting = name.partition("_")
     return ("" if volume == "base" else volume), (setting or "main")
 
 
 def departure_base(name: str) -> str:
-    """The undisturbed case with the same overrides as a case, less its disruption."""
+    """The undisrupted case with the same overrides as a case, less its disruption."""
     cases = DEPARTURE["case"]
     own = {k: v for k, v in cases[name].items()
            if k != "variants" and not k.lstrip("+").startswith("source.disruptions")}
@@ -1651,7 +1651,7 @@ def readiness(row, base: Path) -> dict:
 
 def check_shared_history(frame: pd.DataFrame, paths: dict) -> None:
     """Every disrupted run commits the same tours, at the same times and to the same
-    pickers, as its undisturbed run before the request."""
+    pickers, as its undisrupted run before the request."""
     columns = ["tour_id", "picker_id", "commit_time", "start", "end", "order_ids"]
     for row in frame.itertuples():
         a, b = (pd.read_csv(p / "facts" / "tours.csv") for p in (row.path, paths[row.base_key]))
@@ -1724,7 +1724,7 @@ def departure() -> None:
     frame = frame[frame["volume"] != ""].reset_index(drop=True)
     frame["base_key"] = list(zip(frame["base"], frame["seed"]))
     check_shared_history(frame, paths)
-    print("shared history before the request: identical to the undisturbed run")
+    print("shared history before the request: identical to the undisrupted run")
     frame = pd.concat([frame, pd.DataFrame([readiness(r, paths[r.base_key])
                                             for r in frame.itertuples()])], axis=1)
     check = capacity_check(frame, paths)

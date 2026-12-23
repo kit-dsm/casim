@@ -40,7 +40,7 @@ SOURCES: list[dict] = []
 
 def case_label(case: str) -> str:
     if case == "base":
-        return "Undisturbed"
+        return "Undisrupted"
     name = CASE_NAME[case.removesuffix("_full")]
     return f"{name}, {'full' if case.endswith('_full') else 'realistic'}"
 
@@ -133,14 +133,14 @@ KPI_COLUMNS = [("late_shift", "Late", 2), ("tard_shift_min", two("Tard.", "(min)
 def rq1_kpis(k: pd.DataFrame) -> None:
     """Appendix: every scenario KPI, six policies, means over 50 seeds."""
     src = "rq1/policy_kpis_runs.csv"
-    for part, cases in (("undisturbed", [("base", None)]),
+    for part, cases in (("undisrupted", [("base", None)]),
                         ("realistic", [(s, "realistic") for s in CASE_NAME]),
                         ("full", [(s, "full") for s in CASE_NAME])):
         body = []
         for scenario, volume in cases:
             cell = k[(k.scenario == scenario) & ((k.volume == volume) if volume else
                                                   k.volume.isna())]
-            label = "Undisturbed" if scenario == "base" else CASE_NAME[scenario]
+            label = "Undisrupted" if scenario == "base" else CASE_NAME[scenario]
             if body:
                 body.append(r"\addlinespace")
             for i, policy in enumerate(APPENDIX_POLICIES):
@@ -158,7 +158,7 @@ def rq1_kpis(k: pd.DataFrame) -> None:
                                     + (" x 100" if column in ("aff_on_time", "busy_shift") else "")))
                 body.append(" & ".join(row) + r" \\")
         header = ["Case & Policy & " + " & ".join(t for _, t, _ in KPI_COLUMNS) + r" \\"]
-        title = {"undisturbed": "the undisturbed week", "realistic": "realistic volume",
+        title = {"undisrupted": "the undisrupted week", "realistic": "realistic volume",
                  "full": "full warehouse volume"}[part]
         write(f"rq1_kpis_{part}",
               f"Scenario KPIs of the decision policies, {title}. Means over 50 replications. "
@@ -363,7 +363,7 @@ def rq2_tables(sweep: str, runs: pd.DataFrame, paired: pd.DataFrame,
         if not base.empty:
             b = base.iloc[0]
             count = lambda v: f"{int(v):,}".replace(",", "{,}")
-            foot = (f"Undisturbed week: {count(b.decisions)} decisions, all scores equal "
+            foot = (f"Undisrupted week: {count(b.decisions)} decisions, all scores equal "
                     f"in {100 * b.share_all_equal:.2f}\\%, EDD chosen in "
                     f"{count(b.chosen_EDD)}.")
         write(f"rq2_phases_{sweep}",
@@ -435,7 +435,7 @@ def rq2_runtime(timing: pd.DataFrame, runs: pd.DataFrame) -> None:
           "0) run alone in one process on an Intel Xeon w5-2445 (10 cores, 20 threads; load "
           "average 4.5--5.7), mean of two repetitions: wall-clock time, time spent in "
           "decisions, and solver time per solved assignment decision. Last column: solver time "
-          "per solved assignment decision in the sweep (undisturbed and full-volume runs, 10 "
+          "per solved assignment decision in the sweep (undisrupted and full-volume runs, 10 "
           "parallel workers on the same machine).", "tab:rq2-runtime",
           "@{}lrrrr@{}", [r" & \multicolumn{3}{c}{One week, one process} & Sweep \\",
                           r"\cmidrule(lr){2-4}\cmidrule(l){5-5}",

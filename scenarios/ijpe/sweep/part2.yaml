@@ -1,6 +1,6 @@
-# Part II (report: python -m scripts.ijpe.report part2): the undisturbed week and every disruption at the realistic and the
+# Part II (report: python -m scripts.ijpe.report part2): the undisrupted week and every disruption at the realistic and the
 # full warehouse volume under six policies, 50 process-time seeds (those of sweep
-# departure). Each disrupted run is paired with the undisturbed run of the same policy
+# departure). Each disrupted run is paired with the undisrupted run of the same policy
 # and seed.
 scenario:
   base: {}

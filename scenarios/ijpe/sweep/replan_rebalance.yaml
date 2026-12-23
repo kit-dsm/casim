@@ -1,7 +1,7 @@
 # Push with replanning plus rebalancing (decisions/replan_rebalance.yaml) on the
 # cases of Part II, 50 process-time seeds (those of sweep part2). Compared with the
 # policies of part2 by case and seed; each disrupted run is paired with the
-# undisturbed run of the same policy and seed.
+# undisrupted run of the same policy and seed.
 scenario:
   base: {}
   S1: {variants: S1}

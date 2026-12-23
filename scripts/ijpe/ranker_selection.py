@@ -162,7 +162,7 @@ def clock(t: float) -> str:
 
 def boundaries(case: dict) -> list[tuple[str, float, float]]:
     """Non-overlapping phases of a case: before the first disruption, from each disruption
-    to the shift end of its day, and between these; the undisturbed week is one phase."""
+    to the shift end of its day, and between these; the undisrupted week is one phase."""
     events = sorted(at(rule.at) for rule in source_config(case).disruptions.values())
     cuts = sorted({t for e in events for t in (e, np.floor(e / DAY) * DAY + SHIFT_END_H * 3600)})
     edges = [-np.inf, *cuts, np.inf]
