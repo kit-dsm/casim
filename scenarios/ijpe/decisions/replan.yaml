@@ -1,4 +1,4 @@
-# Push, the submitted policy. "batch" puts the
+# Replan (push). "batch" puts the
 # orders that arrive (the daily release, an injected or a moved order) into
 # their recorded tours (one per order), routes them (U-shape) and schedules
 # them (EDD) after the committed queue of each present picker, and commits

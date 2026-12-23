@@ -27,8 +27,8 @@ case says happens to them and no decision controls, each from one parameter of
   synthetic dispatch plan (``store_slot``)
   minus the staging time, on its day; ``profile`` names the share of stores per
   slot in ``profiles`` (``null``: equally likely slots), or is ``bucket``: due
-  at the end of the hour of the order's recorded completion (the submitted rule,
-  feasible by construction, a reference only);
+  at the end of the hour of the order's recorded completion (feasible by
+  construction, a reference only);
 - ``roster``: per day of ``days``, ``pickers`` pickers arrive at the shift
   start, take the ``breaks`` (the same list for everyone) and leave at the
   shift end; each departure waits for the running tour. Every picker-day begins
@@ -269,7 +269,7 @@ class ScenarioSource:
         shares = self.due_dates.get("profiles", {}).get(profile)
         bucket = {}
         if profile == "bucket":
-            # The submitted rule: due at the end of the hour of the recorded completion
+            # Due at the end of the hour of the recorded completion
             # (feasible by construction; a reference only, needs recorded times).
             done = pd.read_csv(self.data_dir / "lines.csv", usecols=["order_id", "end"])
             done = pd.to_datetime(done.groupby("order_id")["end"].max())

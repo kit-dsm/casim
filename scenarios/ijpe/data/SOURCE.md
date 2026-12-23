@@ -3,9 +3,8 @@
 One workbook, `wms_export_kw16.xlsx`: the order-picking export of the
 retailer's warehouse for 11 and 13 to 17 April 2026, with the warehouse's own
 pivot of transport units per day and its lists of disruption orders. It is
-confidential: it is never committed,
-pushed or quoted at order, line or picker level. The user places it here
-under this name; `SHA256SUMS.txt` lists its checksum. There is no public
+confidential and not part of the repository: place it here under this name;
+`SHA256SUMS.txt` lists its checksum. There is no public
 source and `scripts/fetch_data.py` cannot restore it. A generated week that runs in its place is
 published separately (`../README.md`).
 
@@ -28,8 +27,7 @@ data, so they are confidential and ignored like the export;
 `python -m scripts.ijpe.data` writes them from the cache. Only that
 script and the data audit (`scripts/ijpe/audit.py`) read the workbook.
 
-`layout.csv` is the warehouse's grid layout, a copy of the submitted model's
-`scenarios/scenario_ijpe/data/layout.csv` at the tag `ijpe-2026`, read by `casim.sources.grid_layout`.
+`layout.csv` is the warehouse's grid layout, read by `casim.sources.grid_layout`.
 
 `non_picking/<day>.json` holds the fit of breaks, tour setup and line time for
 each study day on the other five days, written by
@@ -42,7 +40,7 @@ ignored like the export; rerun the script to restore it.
 
 `lbh_kw16.xlsx` is the article master data supplied by the partner: length,
 width and height in mm and weight in kg of one package for each article of the
-export (1,260 rows). It is confidential like the export, placed here by the user
+export (1,260 rows). It is confidential like the export, placed here
 under this name, and listed in `SHA256SUMS.txt`.
 
 `Kapazität_Volumen.xlsx` is the partner's workbook of the warehouse's capacity and

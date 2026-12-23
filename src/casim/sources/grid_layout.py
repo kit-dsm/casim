@@ -8,11 +8,9 @@ Each cell of the semicolon-separated file, without header, is one of:
   (``HPP`` for houses below 10), facing the aisle next to it;
 - ``-99``: a special pick place; ``0``: nothing.
 
-The graph follows the submitted model's loader (``scenarios/scenario_ijpe/
-grocery_retailer_loader_digraph.py``, ``WarehousePickingLoaderDigraph``).
-Its 16.45 m aisle-column scale, 3.85 m aisle width and 1.2 m storage columns
-give 15 m between neighboring aisle rails across the cross aisle, matching
-the warehouse correspondence. The CSV cell boxes are schematic and their
+A 16.45 m aisle-column scale, 3.85 m aisle width and 1.2 m storage columns give
+15 m between neighboring aisle rails across the cross aisle, as the partner
+states. The CSV cell boxes are schematic and their
 edges are not measured rack faces. Each aisle has a
 left and a right rail; pick nodes lie on the
 rail next to their storage face; the two rails of an aisle are joined, and the

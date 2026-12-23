@@ -446,8 +446,7 @@ def utilisation(export: pd.DataFrame, throughput: pd.DataFrame) -> pd.DataFrame:
     confirmation in the shift: busy is the sum of intervals between consecutive
     confirmations of a login shorter than BREAK_MIN_S; span is first to last confirmation.
     CASIM: the sum of tour durations (setup, travel, picks, return) per picker. Both over
-    pickers x shift length; CASIM also over pickers x shift net of the breaks (the
-    submitted definition of available time)."""
+    pickers x shift length; CASIM also over pickers x shift net of the breaks."""
     start, end = SHIFT_START_H * 3600, SHIFT_END_H * 3600
     shift_h, net_h = SHIFT_END_H - SHIFT_START_H, SHIFT_END_H - SHIFT_START_H - BREAKS_H
     lines = pd.read_csv(CANONICAL / "lines.csv", usecols=["order_id", "picker"], dtype=str)

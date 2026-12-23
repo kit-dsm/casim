@@ -1,4 +1,4 @@
-# Push, replanning plus rebalancing: the submitted policy (replan.yaml) and the
+# Push, replanning plus rebalancing: Replan (replan.yaml) and the
 # rebalancing of rebalance.yaml together, the strongest push policy. "batch" and
 # "plan" are those of replan.yaml: the drafts of the orders that arrive, and the
 # shift-start plan (PickerArrival) that schedules every unstarted tour by EDD onto

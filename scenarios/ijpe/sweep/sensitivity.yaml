@@ -1,7 +1,7 @@
 # Sensitivity of Part II (report: python -m scripts.ijpe.report part2): walk speed and realized line time at -10 % and
 # +10 %, two pickers fewer per day, deadlines at the departure itself, and the
-# due-date profile bucket (the submitted hourly
-# rule); the undisrupted week and Scenario 2 at both
+# due-date profile bucket (due at the end of the
+# hour of the recorded completion); the undisrupted week and Scenario 2 at both
 # volumes, EDD pull and re-plan unstarted. The main setting (profile loose) is
 # part of sweep part2.
 setting:

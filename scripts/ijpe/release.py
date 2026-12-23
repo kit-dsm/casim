@@ -15,7 +15,7 @@ without them (published separately with its own README):
 - ``lists.csv``, ``templates/S3_*.csv``: the disruption selections and
   Scenario 3's new store orders, drawn on the generated week by the same rules
   as on the recorded one (``scripts.ijpe.data``);
-- ``layout.csv``: the warehouse layout, public since the submitted model;
+- ``layout.csv``: the warehouse layout;
 - ``times.json``, ``times_without_long_gaps.json``: the fitted time models
   (``non_picking/week.json`` and ``week_without_long_gaps.json``) with every
   pool of observed seconds replaced by the means of equal-count bins of its

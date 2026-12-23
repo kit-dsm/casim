@@ -2,11 +2,12 @@
 
 ## Question
 
-The six study days of the warehouse's WMS export (Saturday 11 and Monday 13 to Friday 17 April
-2026) as one order stream, with a time model fitted on the same export. Does the model predict
-the recorded execution times out of sample and each day's throughput? How do disruptions and
-the reactions to them play out (what-if)? Does choosing the scheduling rule by state help
-(adaptive selection)? How early can a requested departure be served (decision support)?
+The case study of the IJPE paper: six days of a grocery warehouse's WMS export (Saturday 11
+and Monday 13 to Friday 17 April 2026) as one order stream, with a time model fitted on the same
+export. How do decision policies perform when departures change during the shift, and how do
+notice time, volume and staffing determine whether an advanced departure is ready? The
+validation checks whether the model reproduces the recorded processing times of held-out days
+and each day's throughput.
 
 ## Public data: the generated week
 
@@ -29,9 +30,9 @@ validation runs (`holdout`) need the per-day fits of the recorded week and do no
 
 ## Data
 
-Confidential. The user places the export in `data/` (`data/SOURCE.md`); nothing at order, line
-or picker level is ever committed. Without the data (or the generated week above) the scenario
-composes and checks but does not run. Two scripts build what the scenario reads:
+The WMS export is confidential and not part of the repository; `data/SOURCE.md` says where it
+goes. Without it (or the generated week above) the scenario composes and checks but does not
+run. Two scripts build what the scenario reads:
 
 ```bash
 uv run --with openpyxl python -m scripts.ijpe.data   # canonical tables, disruption selections
@@ -40,9 +41,9 @@ uv run python -m scripts.ijpe.fit                    # the time model; also --wi
 
 `data/canonical/` then holds the orders, lines, disruption lists and the layout;
 `data/non_picking/` the fits: `<day>.json` fitted on the other five days, `week.json` on all
-six, `week_without_long_gaps.json` without the silent spells of 10 minutes or more.
+six, `week_without_long_gaps.json` without intervals of 10 minutes or more.
 
-## What the world does (`source.py`)
+## Order stream and disruptions (`source.py`)
 
 Each order is released at 05:30 of its day; an order still open at a shift's end is picked in
 the next. `source.py` adds, from `source` in `scenario.yaml`:
@@ -54,15 +55,15 @@ the next. `source.py` adds, from `source` in `scenario.yaml`:
 - `due_dates`: a synthetic dispatch plan: a store's slot at 10, 12, 14 or 16 h, minus 30
   minutes of staging;
 - `times`: every line and setup time drawn from the fit with `seed`; the pickers plan with
-  the means. `belief` names the fit the planner holds, and `redraw` redraws the future from it
-  (the readiness forecast);
+  the means. `belief` sets the fit the planner uses, and `redraw` draws the remaining times
+  again from it (readiness forecast);
 - `disruptions`: what the variants add.
 
 ## Variants
 
-Whole stores of the original departure, in a neutral order, until their orders reach the
-transport units the partner names, times the area's share (realistic), or all of it in the
-area (`*_full`, a stress test). Every deadline is the departure minus 30 minutes of staging.
+A variant takes whole stores of a departure, in a fixed order, until their orders reach the
+partner's transport units times the share of the studied area (realistic volume) or all of them
+(`_full`, full volume). Every deadline is the departure minus 30 minutes of staging.
 
 | Variant | Rule |
 |---|---|
@@ -92,8 +93,8 @@ Every variant except `S2_short` also exists at full volume (`_full`).
 | `rolling` | push, each decision commits the next tour of every picker |
 | `rebalance` | push without reaction; an idle picker takes tours waiting elsewhere |
 
-The variants `S1` to `S2_S4` and the decisions in the first eight rows carry the names of the
-paper (S2+S4 is `S2_S4`). Tours are fixed pick lists of one order, routed once with U-shape.
+The variants `S1` to `S2_S4` and the first eight decisions are those of the paper (S2+S4 is
+`S2_S4`). Tours are fixed pick lists of one order, routed once with U-shape.
 
 ## Reproducing the paper
 
@@ -108,14 +109,13 @@ The validation (Figures 3, 5 and 6) comes from the sweeps `holdout` and `through
 `scripts/ijpe/generate_ijpe_figures.py` (`scripts/ijpe/README_figures.md`); it needs the
 recorded data.
 
-## Earlier analyses
+## Further analyses
 
-Before the final runs, the study was analysed with the sweeps and reports below. They use
-earlier names (for example `Replanning`, `nominal` and `overload` for Replan, realistic and
-full volume), and apart from the validation their numbers are not those of the paper, which
-come from the final sweeps (see above). `report validation` summarizes the validation runs. Each result is one or more sweeps (`sweep/<name>.yaml`) and a
-report that reads their outputs. Reports never simulate. The count of runs is in each sweep
-file.
+The sweeps and reports below are not reported in the paper. Their tables partly use other
+names (`Replanning`, `nominal` and `overload` for Replan, realistic and full volume).
+`report validation` summarizes the validation runs. Each result is one or more sweeps
+(`sweep/<name>.yaml`) and a report that reads their outputs; reports never simulate. Each sweep
+file gives its number of runs.
 
 - Baseline week: `baseline`; `paper_exports`.
 - What-if, disruptions and reactions: `part2`, `sensitivity`, `exact`; `report part2`,
