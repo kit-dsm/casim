@@ -12,7 +12,8 @@ and each day's throughput.
 ## Public data: the generated week
 
 The recorded week is confidential. A generated week with the same structure, the fitted time
-models and the per-run results of the paper are published as a data set: [DOI to be added].
+models and the per-run results of the paper are published as a data set:
+[doi:10.35097/cjbdztjcfcnaj4ka](https://doi.org/10.35097/cjbdztjcfcnaj4ka).
 Without the recorded data, put the generated week where the recorded tables would be (from
 the checkout root, with the data set's `generated_week/` folder at `../generated_week`):
 
