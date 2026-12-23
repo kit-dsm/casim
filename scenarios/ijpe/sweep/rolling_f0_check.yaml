@@ -1,7 +1,4 @@
-# Check of the rolling schedule with a frozen interval (decisions/rolling_F*.yaml):
-# with F = 0 it commits only a tour whose picker is free now, which is EDD pull,
-# so every run must equal the run of sweep part2 under edd_pull with the same case
-# and seed. The cases of part2, seeds 0 to 9.
+# Check: the frozen interval with F = 0 must give the runs of EDD pull in part2.
 scenario:
   base: {}
   S1: {variants: S1}

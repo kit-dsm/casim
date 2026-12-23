@@ -1,7 +1,6 @@
 """Final RQ2 comparison of planned tardiness and late-orders-first ranking.
 
-Part A uses the completed controlled RQ2 results. Part B reads only the 30
-new late-orders-first runs and the matching existing RQ2 runs.
+Reads the runs of sweeps select_common and select_late.
 """
 
 from __future__ import annotations

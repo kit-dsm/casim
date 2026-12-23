@@ -1,8 +1,5 @@
-# Within-slot order under EDD pull: EDD with pick-list ties (edd_pull) against EDD with
-# the shortest tour first among tours due at the same time (edd_spt), on the cases
-# of Part II, 50 process-time seeds (those of sweep part2). Both policies run here,
-# so the pair shares one code state. Each disrupted run is paired with the
-# undisrupted run of the same policy and seed.
+# EDD pull with pick-list ties (edd_pull) against shortest tour first (edd_spt), on the
+# cases and seeds of part2.
 scenario:
   base: {}
   S1: {variants: S1}

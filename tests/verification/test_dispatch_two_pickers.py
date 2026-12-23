@@ -318,7 +318,7 @@ def test_a_decision_sees_a_picker_on_a_break_only_if_it_names_on_break(sim):
 
 
 def test_a_picker_who_asked_to_leave_for_the_shift_is_leaving(sim):
-    # C25: a busy picker who asked to leave until the next shift is leaving until its
+    # A busy picker who asked to leave until the next shift is leaving until its
     # tour ends. A decision sees it only if it names leaving, then free at the end of
     # its tour (not now).
     sim.commit(0, 1, start=0)

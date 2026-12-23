@@ -1,4 +1,4 @@
-# Final RQ1: six manuscript policies, eleven cases, fifty paired seeds.
+# RQ1: six policies, eleven cases, 50 paired seeds.
 scenario:
   base: {}
   S1: {variants: S1}

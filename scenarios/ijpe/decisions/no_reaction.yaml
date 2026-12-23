@@ -1,17 +1,5 @@
-# Push, no reaction. "batch" puts the
-# orders that arrive (the daily release, an injected or a moved order) into
-# their recorded tours (one per order), routes them (U-shape) and schedules
-# them (EDD) after the committed queue of each present picker, and commits
-# nothing. "plan" is the shift-start plan: when the pickers arrive (PickerArrival; a
-# return from a break is BreakEnd and does not run it) it schedules
-# every unstarted tour (drafts and tours carried over from the day before) by
-# EDD onto the present pickers, keeping the routes, and commits it.
-# No reaction: no decision runs at a disruption. A changed due date counts at
-# the next shift-start plan; an injected or moved order waits as a draft until
-# then.
-#
-# Forecast start times: a committed tour starts as soon as its picker is free,
-# so the queue order is the plan.
+# Push without reaction: EDD plans and commits the tours at each shift start; a disruption
+# takes effect at the next shift-start plan.
 batch:
   problem_class: OBRSP
   state_information:

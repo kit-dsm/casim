@@ -1,4 +1,4 @@
-"""Pilot report: the S4 pilot runs together with the S2 pilot runs."""
+"""Report of sweeps selection_pilot (S2) and final_pilot_s4 (S4)."""
 
 import csv
 import gzip
@@ -13,7 +13,7 @@ from scripts.ijpe.report import orders_of
 
 
 SCHEDULERS = ("EDD", "EDDThenSPT", "EDDGiveUp", "SPT", "LPT", "FIFO", "ERD")
-OLD = OUTPUTS  # the earlier selection_pilot runs, kept beside the final runs
+OLD = OUTPUTS  # sweep selection_pilot
 OUT = OUTPUTS / "final_report/pilot"
 OUT.mkdir(parents=True, exist_ok=True)
 rows = []

@@ -21,8 +21,8 @@ def _tracked_scenarios() -> set[str]:
     return {Path(line).parts[1] for line in listing.splitlines() if len(Path(line).parts) > 2}
 
 
-# Scenarios on confidential data run for minutes and only on the user's
-# machine; their runs are checked by the baseline tier (scripts/baseline.py,
+# Scenarios on confidential data run for minutes and only where the data
+# is placed; their runs are checked by the baseline tier (scripts/baseline.py,
 # DATA_DEPENDENT), not here.
 DATA_DEPENDENT = {"ijpe"}
 PORTED = sorted(_tracked_scenarios() - NOT_PORTED - DATA_DEPENDENT)

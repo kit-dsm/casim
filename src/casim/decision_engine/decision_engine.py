@@ -134,7 +134,7 @@ class DecisionEngine:
                         candidate, proposal)
                 except ValueError:
                     # A single candidate can be accepted without a rankable
-                    # objective, as before; its unavailable score is explicit.
+                    # objective; its unavailable score is explicit.
                     if len(feasible) != 1:
                         raise
                     scores[name] = None

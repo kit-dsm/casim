@@ -1,9 +1,7 @@
 """Write the public data set of the IJPE case: a generated week and binned time models.
 
-The recorded week is confidential; a generated one may be published (the
-partner's release, ``scripts.ijpe.generator``). This script writes, from the
-confidential canonical tables and fits, a folder that ``scenarios/ijpe`` runs
-without them (published separately with its own README):
+From the canonical tables and fits, this script writes a folder that
+``scenarios/ijpe`` runs in their place:
 
 - ``orders.csv``, ``lines.csv``: one week of generator G3 with ``--seed``; new
   store, order and article identifiers, each store named so that it keeps its

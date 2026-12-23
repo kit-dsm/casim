@@ -1,4 +1,4 @@
-# Final controlled RQ2: four scheduling strategies, eleven cases, fifty seeds.
+# RQ2: four scheduling strategies, eleven cases, 50 seeds.
 scenario:
   base: {}
   S1: {variants: S1}

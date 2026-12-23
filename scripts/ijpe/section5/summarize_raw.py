@@ -1,9 +1,7 @@
 """Per-run aggregates of what the Section 5 scripts otherwise read from raw run files.
 
-``section5.py`` reduces the final runs to ``section5_runs.csv``; three results
-still came from the confidential run files themselves. This script reduces them
-to per-run aggregates, so that every number of Section 5 and the appendix can be
-rebuilt from aggregate tables alone (and these tables can be published):
+Together with ``section5_runs.csv`` of ``section5.py``, these tables give every number of
+Section 5 and the appendix:
 
 - ``section5_decisions.csv``: the decisions of the Selection runs
   (``algo_selection`` in ``final_rq2`` and ``final_rq2_s4_due_wed``), as read by

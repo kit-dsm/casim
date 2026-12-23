@@ -11,7 +11,7 @@ leg's distance is ``None`` (marked not recomputable by the capture), the
 distance KPI is reported as ``"not_recomputable"`` with the reason, and no
 distance comparison is made.
 
-Time model (from the design document, Section 7.3)::
+Time model::
 
     end = start + s + d / v + n * t_pick
 

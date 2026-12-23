@@ -1,19 +1,5 @@
-# Push, append only. "batch" puts the
-# orders that arrive (the daily release, an injected or a moved order) into
-# their recorded tours (one per order), routes them (U-shape) and schedules
-# them (EDD) after the committed queue of each present picker, and commits
-# nothing. "plan" is the shift-start plan: when the pickers arrive (PickerArrival; a
-# return from a break is BreakEnd and does not run it) it schedules
-# every unstarted tour (drafts and tours carried over from the day before) by
-# EDD onto the present pickers, keeping the routes, and commits it.
-# Append only (full commitment, no cancellation): at a disruption "replan"
-# commits the drafts where "batch" placed them, at the end of the queues, and
-# may revise no tour (freeze_from: planned; a decision without a solver, since
-# there is nothing it may rebuild). A changed due date therefore changes no
-# tour until the next shift-start plan.
-#
-# Forecast start times: a committed tour starts as soon as its picker is free,
-# so the queue order is the plan.
+# Push, append only: as no_reaction, but tours released during the shift are committed at the
+# end of the queues.
 batch:
   problem_class: OBRSP
   state_information:
@@ -75,9 +61,7 @@ replan:
     freeze_from: planned
     frozen_accepts: none
   start_times: forecast
-  # No solver: under freeze_from: planned no exposed tour may be rebuilt, so a
-  # scheduler would have nothing to solve (setup refuses it). The decision only
-  # commits the drafts as they are.
+  # No solver: no exposed tour may be rebuilt; the decision commits the drafts as they are.
   commitment_policy:
     _target_: casim.decision_engine.commitment_policies.CommitAllPolicy
   precedence: 20

@@ -1,7 +1,4 @@
-# The rolling schedule with a frozen interval, F = 10, 30 and 60 minutes, in the
-# exact-forecast world (source.times.process: expected; see sweep exact): the cases of
-# Part II, one seed (without drawn times the seed has no effect). Report: python -m
-# scripts.ijpe.report rolling, against EDD pull of sweep exact.
+# rolling_F without drawn process times (see exact), one seed.
 scenario:
   base: {}
   S1: {variants: S1}

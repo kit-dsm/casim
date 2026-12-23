@@ -1,7 +1,6 @@
 """Fit an order generator on the canonical IJPE tables and generate weeks.
 
-The partner allows a generated or fitted order stream to be published, not
-the recorded one (plan, P5 release). The generator is fitted on
+The generator is fitted on
 ``scenarios/ijpe/data/canonical`` and writes the same canonical format, so a
 generated week runs as ``source.tables`` of ``scenarios/ijpe``.
 
@@ -13,15 +12,13 @@ aisles with a probability proportional to its share of the zone's lines
 (systematic sampling), so article frequencies match; each line takes a
 quantile of its article's recorded quantities through a normal score with a
 per-store effect (one fitted share of variance between stores), so stores that
-order large quantities do so on every line and day. (Generator G3 of the
-revision; G0 to G2, simpler variants, are in the archive.)
+order large quantities do so on every line and day. This is generator G3.
 
 Zones are found in the data: the two most frequent disjoint sets of aisles
 that orders cover; every aisle belongs to the zone whose set holds it, and an
 order to the zone with most of its lines. Articles keep their pick position;
 article, store and order identifiers are new. Generated tables go to
-``scenarios/ijpe/data/generated/G3_<seed>/`` (ignored with the confidential data
-until the partner approves a release); only aggregates are printed.
+``scenarios/ijpe/data/generated/G3_<seed>/`` (ignored by git); only aggregates are printed.
 ``scripts/ijpe/data.py`` draws Scenario 3's new store order with ``zone_order``.
 
     python -m scripts.ijpe.generator --seeds 0 1 2

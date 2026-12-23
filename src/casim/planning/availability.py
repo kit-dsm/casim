@@ -47,7 +47,7 @@ def next_tour_start(now: float, facts: ResourceFacts, resource: Resource,
     if not facts.present:
         free = facts.return_at
     if facts.present and None in facts.requested_breaks:
-        start = free      # leaving: the end of its current tour (casim C25)
+        start = free      # leaving: the end of its current tour
     elif free is None or None in facts.requested_breaks:
         start = now
     else:

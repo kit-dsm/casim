@@ -102,20 +102,19 @@ def lines(cache: Path) -> pd.DataFrame:
     frame["start"] = frame["date"] + pd.to_timedelta(frame["start_clock"])
     frame["end"] = frame["date"] + pd.to_timedelta(frame["end_clock"])
     frame["order_gap"] = pd.to_timedelta(frame["order_gap"])
-    # Package size code: the last four digits of the article number (the
-    # submitted loader's kolli_size_from_id).
+    # Package size code: the last four digits of the article number.
     frame["package_code"] = frame["article"].str[-4:].astype(int)
     return frame
 
 
 def is_excluded_article(articles: pd.Series) -> pd.Series:
-    """The one article ``to_canonical`` drops, matched by hash to keep its number out of git."""
+    """The one article the model drops, matched by hash to keep its number out of git."""
     digests = {a: sha256(a.encode()).hexdigest() for a in articles.unique()}
     return articles.map(digests) == EXCLUDED_ARTICLE_SHA256
 
 
 def paper_lines(frame: pd.DataFrame) -> pd.DataFrame:
-    """The lines the submitted model kept (``orders_to_canonical.to_canonical``).
+    """The lines the model keeps.
 
     It keeps aisles 1 to 8 (dropping aisle 10, which is area 10) and drops
     one article.

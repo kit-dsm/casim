@@ -1,5 +1,5 @@
-# Smoke test of select_common before the sweep, run with --audit: the four
-# configurations on the undisrupted week, S2 and S2+S4 at full volume, seed 0.
+# Smoke test of select_common, run with --audit: the undisrupted week, S2 and S2+S4 at full
+# volume, seed 0.
 scenario:
   base: {}
   S2_full: {variants: S2_full}

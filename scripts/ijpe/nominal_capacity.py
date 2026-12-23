@@ -1,4 +1,4 @@
-"""Prospective S2 capacity check from the existing 09:30 EDD state.
+"""Prospective S2 capacity check from the saved 09:30 EDD state.
 
 Replays each saved stochastic seed only to the notification event. No future
 realized duration enters the calculation. The saved continuation supplies the
@@ -48,7 +48,7 @@ class Notification(EventLogger):
 
 
 def replay(seed: int):
-    """Existing CASIM event and decision loop up to the saved notification."""
+    """The CASIM event and decision loop up to the saved notification."""
     started = perf_counter()
     with tempfile.TemporaryDirectory(prefix="capacity_replay_", dir=OUTPUTS) as tmp:
         cfg = compose_scenario(SCENARIO, ["decisions=edd_pull", "variants=S2",

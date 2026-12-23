@@ -1,4 +1,3 @@
-# casim/viz/plots.py
 
 try:
     import plotly.graph_objects as go

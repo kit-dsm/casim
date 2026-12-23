@@ -1,7 +1,7 @@
 """Compare a run's KPIs with the published values of a scenario's ``reference.csv``.
 
 ``reference.csv`` has the columns ``kpi`` (a key of ``kpis.json``),
-``published``, ``kind`` (exact, statistical, bound or reproduction, Section 7.4)
+``published``, ``kind`` (exact, statistical, bound or reproduction)
 and ``source``. A ``kpi`` that ``kpis.json`` lacks is a function of that name in
 the scenario's ``metrics.py``, called with the output directory. Every other column is a selector named by a dotted key of the
 composed configuration, for example ``source.filepath``; a row applies to a

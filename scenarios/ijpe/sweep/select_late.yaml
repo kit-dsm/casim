@@ -1,4 +1,4 @@
-# Controlled RQ2 comparison: only the replan rank objective changes.
+# The selection ranked by late orders first, on S2, S4 and S2+S4 at full volume.
 scenario:
   S2_full: {variants: S2_full}
   S4_full: {variants: S4_due_thursday_full}

@@ -1,8 +1,4 @@
-# Sensitivity of select_wide to the time model: the fit without the long
-# confirmation gaps (non_picking/week_without_long_gaps.json), so setups are
-# shorter and less spread. EDD pull against the selection of select_wide
-# (objective tardiness), on the undisrupted week and the cases at full volume,
-# paired by case and seed.
+# select_wide with the fit without long gaps.
 scenario:
   base: {}
   S2_full: {variants: S2_full}

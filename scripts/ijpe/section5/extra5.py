@@ -38,7 +38,7 @@ for t,(s1,s2) in {'ref':('final_rq1','final_s4_due_wed'),'nogaps':('final_rq1_no
         for c in('S4','S4_full'): h=hand(s2,c,p); print('handover',t,c,p,round(b.mean(),2),'->',round(h.mean(),2),ci(h-b))
 # planned tardiness of the Selection runs (per run in section5_decisions.csv, summarize_raw.py).
 # The candidates' schedulers come from pipeline_components there: the pipeline names do not name
-# the scheduler, so the former name-based mapping read every candidate as EDD.
+# the scheduler.
 dc=pd.read_csv('scenarios/ijpe/outputs/section5/section5_decisions.csv')
 T=collections.Counter()
 for c in ['base','S1','S2','S3','S4','S24','S1_full','S2_full','S3_full','S4_full','S24_full']:

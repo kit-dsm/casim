@@ -1,9 +1,5 @@
-# Pull with earliest due date first. OBRSP batches the orders that are in into
-# their recorded tours (one per order), routes them (U-shape) and commits
-# nothing; it runs again when orders arrive. ORSP keeps their routes and hands
-# each picker that becomes free the open tour due first (ties in pick-list
-# order), so a changed due date counts at the next dispatch. Nothing waits in
-# the queue of a picker who is away or off shift.
+# EDD pull: tours are planned when orders arrive, and each picker that becomes free takes
+# the open tour due first.
 OBRSP:
   problem_class: OBRSP
   state_information:

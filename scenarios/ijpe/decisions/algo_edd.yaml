@@ -1,7 +1,5 @@
-# Pull with full state: the rolling schedule with a frozen interval of F = 0
-# (frozen_F10 with within_s 0). "replan" sees every present picker and every
-# planned tour and commits only a tour whose picker is free now.
-# One candidate, EDD: this is EDD pull (sweep rolling_f0_check).
+# EDD pull as a rolling schedule with F = 0: the decision sees the full state and commits
+# only a tour whose picker is free now.
 batch:
   problem_class: OBRSP
   state_information:

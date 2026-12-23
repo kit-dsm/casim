@@ -1,7 +1,5 @@
 # @package _global_
-# Scenarios 2 and 4 combined, the moved orders of Scenario 4 due at the end of
-# Wednesday's shift (14:30) as in S4. Full warehouse volume:
-# S2_S4_full.
+# S2 and S4 combined; the two selections share no order.
 defaults:
   - S2_S4_due_thursday
   - _self_

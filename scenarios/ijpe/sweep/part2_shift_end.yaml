@@ -1,9 +1,4 @@
-# Part II, Scenario 4 read with the moved orders due at the end of Wednesday's
-# shift (14:30) instead of 09:30 (variants *_shift_end; report: python -m
-# scripts.ijpe.report tradeoff:part2_shift_end tradeoff_deadline). S4 and S2+S4
-# at the realistic and the full warehouse volume under the six policies of
-# part2, seeds 0 to 49. The undisrupted runs are those of sweep part2: the
-# report pairs each run with the part2 run of the same policy and seed.
+# S4 and S2+S4 of part2 with the moved orders due at the end of Wednesday's shift (14:30).
 scenario:
   S4: {variants: S4}
   S4_full: {variants: S4_full}

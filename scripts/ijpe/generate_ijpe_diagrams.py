@@ -75,7 +75,7 @@ def decision_cycle(out):
     arrow(a,[(2.81,.785),(3.13,.785)])
     label(a,2.97,.91,'Yes',size=7.1)
     arrow(a,[(4.53,.785),(4.72,.785)])
-    # No-solve bypass explicitly preserves prior plan for commitment.
+    # No solve: the existing tour plan goes to commitment.
     arrow(a,[(2.195,.52),(2.195,.29),(5.27,.29),(5.27,.52)],BLUE)
     label(a,3.72,.16,'No: use existing tour plan',size=7.8,color=BLUE)
     arrow(a,[(5.27,1.05),(5.27,1.75)],BLUE)

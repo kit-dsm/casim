@@ -112,7 +112,7 @@ def apply(state: State, commands: tuple[Command, ...],
     """Apply a complete prechecked decision; return process events.
 
     ``rebuildable`` are the tours the decision may rebuild (all when None): a
-    resource's committed tours outside it keep their place in its queue (C24)."""
+    resource's committed tours outside it keep their place in its queue."""
     check(state, commands)
     events = []
     created_ids = []

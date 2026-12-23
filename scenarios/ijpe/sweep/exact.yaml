@@ -1,8 +1,5 @@
-# Exact-forecast reference to Part II (report: python -m scripts.ijpe.report exact):
-# the cases and policies of sweep part2 without drawn process times
-# (source.times.process: expected), so execution uses the pickers' planning model
-# and every forecast is exact. Without drawn times the seed has no effect; the two
-# seeds check that (their outputs must be identical), the report reads seed 0.
+# The cases and policies of part2 without drawn process times, so every forecast is exact;
+# the two seeds must give identical outputs.
 scenario:
   base: {}
   S1: {variants: S1}

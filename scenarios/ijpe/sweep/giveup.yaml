@@ -1,6 +1,4 @@
-# Give-up pull as a fixed rule (decisions/algo_giveup.yaml), the third candidate of the
-# selection, on the cases and seeds of within_slot and select_wide, so every run pairs
-# with EDD pull, EDD-SPT pull and the selection there.
+# Give-up pull (algo_giveup) on the cases and seeds of within_slot and select_wide.
 scenario:
   base: {}
   S1: {variants: S1}

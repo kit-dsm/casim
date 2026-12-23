@@ -1,4 +1,4 @@
-"""A pull that routes once (C9): plan once with PlanOnlyPolicy, pull with PlannedRoutes.
+"""A pull that routes once: plan once with PlanOnlyPolicy, pull with PlannedRoutes.
 
 OBRSP batches, routes and schedules when the orders are in and commits
 nothing; ORSP keeps each planned tour's route and commits one tour to the

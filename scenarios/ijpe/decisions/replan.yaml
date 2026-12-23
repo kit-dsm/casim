@@ -1,21 +1,4 @@
-# Replan (push). "batch" puts the
-# orders that arrive (the daily release, an injected or a moved order) into
-# their recorded tours (one per order), routes them (U-shape) and schedules
-# them (EDD) after the committed queue of each present picker, and commits
-# nothing. "plan" is the shift-start plan: when the pickers arrive (PickerArrival; a
-# return from a break is BreakEnd and does not run it) it schedules
-# every unstarted tour (drafts and tours carried over from the day before) by
-# EDD onto the present pickers, keeping the routes, and commits it. At a
-# disruption the replanning decisions do the same with the new due dates and
-# drafts: every unstarted tour may be revised, running tours stay as they are
-# (freeze_from: pending). "replan_due" runs at a changed due date
-# (TruckDisruption), "replan_arrival" when an order arrives during the shift
-# (an injected or a moved order) and leaves a draft; at the daily release "plan"
-# has committed every draft first, so it does not run. Without a disruption
-# the policy is the same as no_reaction and append_only.
-#
-# Forecast start times: a committed tour starts as soon as its picker is free,
-# so the queue order is the plan.
+# Replan (push): as no_reaction, and at a disruption EDD replans every tour not yet started.
 batch:
   problem_class: OBRSP
   state_information:

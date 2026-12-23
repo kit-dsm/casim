@@ -1,10 +1,5 @@
-# Part III readiness forecast, step 1: the runs to forecast from. Each case of
-# sweep departure with a request, under EDD pull (algo_edd: EDD pull's orders and
-# tours, with a decision at the request), saves a checkpoint at the request
-# (checkpoint.at, simulated seconds from Saturday 00:00) and runs on to Thursday
-# 15:30: its orders give the realized readiness, the label. The planner's
-# belief (week.json) is set so that a run continued from the checkpoint can
-# redraw the future from it (sweep forecast_rollouts).
+# Readiness forecast, step 1: each case of sweep departure under EDD pull saves a checkpoint
+# at the request and runs on to Thursday 15:30.
 # Thursday 08:30 = 462600, 09:30 = 466200, 10:30 = 469800; 15:30 = 487800.
 case:
   realistic: {variants: S2, checkpoint.at: 466200}

@@ -1,4 +1,4 @@
-"""The resource checks of Section 7.2: dispatch, presence and projection.
+"""The resource checks: dispatch, presence and projection.
 
 They read live state, after the last event of a timestamp, and return
 ``(code, picker_id, message)`` findings; the audit counts them like the plan

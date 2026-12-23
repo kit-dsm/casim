@@ -42,8 +42,8 @@ from scripts.casop_static.run_benchmark import raw_instance, scenario_overrides 
 def cases() -> dict[str, tuple[str, str | None, tuple[str, ...]]]:
     """Inventory defaults, sweeps and documented configuration selections.
 
-    A case without a module is a scenario of the Phase S structure and runs
-    with ``casim run``; the others still run their own entry point.
+    A case without a module is a scenario and runs with ``casim run``;
+    the others run their own entry point.
     """
     result = {}
 
@@ -153,7 +153,7 @@ def _run_data_dependent(name: str, scenario: str, overrides: tuple[str, ...]) ->
     trace = json.loads(trace_path.read_text(encoding="utf-8"))
     kpis = json.loads((out_dir / "kpis.json").read_text(encoding="utf-8"))
     decision_output = json.loads((out_dir / "decisions.json").read_text(encoding="utf-8"))
-    # C3 writes detailed, timing-dependent decision records for analysis. The
+    # decisions.json holds detailed, timing-dependent decision records for analysis. The
     # confidential replay baseline retains only stable aggregate counts.
     decision_summary = {key: decision_output[key]
                         for key in ("decisions", "pipeline_counts")}

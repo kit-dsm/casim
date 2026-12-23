@@ -1,9 +1,6 @@
 # @package _global_
-# Scenario 3: a new store's urgent replenishment on Wednesday. At
-# 08:30 one order (the mail's 6 TE x 0.17 over 2.6 TE per order, 0.39, rounded
-# up; the realistic level), drawn by the order generator G3, arrives and is due
-# at 09:30 (10:00 departure, staging).
-# Full warehouse volume: S3_full.
+# Scenario 3, a new store's urgent order on Wednesday: at 08:30 one order drawn by the
+# generator G3 arrives, due at 09:30 for the 10:00 departure.
 source:
   disruptions:
     scenario3:

@@ -1,6 +1,5 @@
-# Final runs for RQ2 (notice, volume, staffing), whole study week.
-# S1: request Monday, picking deadline 09:30; S2: request Thursday, picking deadline 10:30.
-# plus2: two more pickers on the day of the request only. time: with and without the intervals of 10 min or more between tours.
+# RQ2: S1 and S2 at both volumes by notice time and staffing (plus2: two more pickers on
+# the request day), with and without the intervals of 10 min or more.
 case:
   S1_real_0630_p0: {variants: S1, source.disruptions.scenario1.at: "2026-04-13 06:30"}
   S1_real_0630_plus2: {variants: S1, source.disruptions.scenario1.at: "2026-04-13 06:30", source.roster.pickers: [21, 19, 16, 19, 15, 7]}

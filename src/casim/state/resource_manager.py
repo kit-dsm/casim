@@ -97,7 +97,7 @@ class ResourceManager:
     def free_at(self, picker_id: int, now: float, tour_manager) -> float | None:
         """When the resource can begin its next tour; None if absent without known return.
         The simulator projects its queue with it (``State.project_queue``); what a
-        decision sees is computed from ``presence`` and the tour's progress (C21)."""
+        decision sees is computed from ``presence`` and the tour's progress."""
         current = tour_manager.current_tour(picker_id)
         free = now if current is None else max(
             now, tour_manager.get_tour(current).planned_end)

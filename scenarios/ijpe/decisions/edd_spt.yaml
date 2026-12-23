@@ -1,7 +1,4 @@
-# EDD pull with a shortest-first tie-break: as edd_pull.yaml, but among the open tours
-# due at the same time (one dispatch slot) each picker that becomes free gets the
-# shortest by its planned processing time (EDDThenSPTScheduler); further ties in
-# pick-list order. OBRSP plans as in edd_pull.yaml.
+# As edd_pull, with the shortest tour first among tours due at the same time.
 OBRSP:
   problem_class: OBRSP
   state_information:

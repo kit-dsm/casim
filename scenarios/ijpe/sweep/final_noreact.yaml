@@ -1,6 +1,5 @@
-# Final runs for RQ2 (notice, volume, staffing), whole study week.
-# S1: request Monday, picking deadline 09:30; S2: request Thursday, picking deadline 10:30.
-# plus2: two more pickers on the day of the request only. time: with and without the intervals of 10 min or more between tours.
+# RQ2 under No reaction: S1 and S2 at both volumes by staffing, with and without the
+# intervals of 10 min or more.
 case:
 # No reaction takes no decision at the request, so its notice time is not varied.
   S1_real_0730_p0: {variants: S1, source.disruptions.scenario1.at: "2026-04-13 07:30"}

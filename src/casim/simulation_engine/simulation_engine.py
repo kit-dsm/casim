@@ -218,7 +218,7 @@ class SimulationEngine:
 
     def _log_resource_states(self) -> None:
         """Log every resource's derived state for idle, busy and absent time; a
-        leaving resource is busy until its tour ends (C25)."""
+        leaving resource is busy until its tour ends."""
         resources, tours = self.state.resource_manager, self.state.tour_manager
         for resource in resources.get_resources().resources:
             status = resources.resource_status(resource.id, tours)

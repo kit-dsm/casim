@@ -1,8 +1,4 @@
-# System-level throughput check (report: python -m scripts.ijpe.report
-# validation). Each study day alone from an
-# empty warehouse, EDD pull, staffing L (primary), P (the partner's login-days, a
-# sensitivity) and LG (L arriving at each login's first recorded activity, a
-# sensitivity), seeds paired across staffings.
+# System-level throughput: each study day alone under EDD pull with staffing L, P and LG.
 staffing:
   L: {}
   P: {source.roster.pickers: [25, 17, 19, 20, 18, 7]}

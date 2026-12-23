@@ -1,10 +1,6 @@
 # @package _global_
-# Scenario 2: an early delivery request on Thursday. Whole stores of
-# the 14:00 departure ("13:00") holding the target number of orders (the partner's
-# 100 TE x 0.17 over 2.6 TE per order, the realistic level) leave at 11:00, so
-# their goods are due at 10:30; the request comes at 09:30, one hour
-# before (S2_short: at 10:30).
-# Full warehouse volume: S2_full.
+# Scenario 2, an early delivery request on Thursday: at 09:30, whole stores of the 14:00
+# departure (100 TE x 0.17 over 2.6 TE per order) ask for the 11:00 departure, due at 10:30.
 source:
   disruptions:
     scenario2:

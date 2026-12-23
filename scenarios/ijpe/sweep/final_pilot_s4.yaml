@@ -1,4 +1,5 @@
-# Final seven-scheduler comparison for S4 full only.
+# Seven scheduling candidates on S4 at full volume, under select_F0_expanded and
+# replan_rebalance_expanded.
 scenario:
   S4_full: {variants: S4_due_thursday_full}
 policy:

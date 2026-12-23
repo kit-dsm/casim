@@ -1,4 +1,4 @@
-"""A truck disruption changes due dates only; the plan is revised by decisions (C1).
+"""A truck disruption changes due dates only; the plan is revised by decisions.
 
 The state holds one order in each place an open order can be: the order
 buffer, the pick-list buffer, a planned tour and a scheduled tour. Tours hold

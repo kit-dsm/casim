@@ -1,6 +1,6 @@
 """Manuscript evidence from existing IJPE report tables and run facts.
 
-This module reads saved outputs only. It never invokes a sweep or report generator.
+Reads saved outputs only.
 """
 
 import json
@@ -538,7 +538,7 @@ def trace_export(edd, replanning, deadline_h=9.5):
 
 
 def saved_s3_traces():
-    """Read the urgent order and its executing tour from existing S3 run facts."""
+    """Read the urgent order and its executing tour from the facts of the S3 runs."""
     from scripts.ijpe import report as R
     runs = R.runs("part2")
     rules = list(R.source_config(R.sweep("part2")["scenario"]["S3"]).disruptions.values())

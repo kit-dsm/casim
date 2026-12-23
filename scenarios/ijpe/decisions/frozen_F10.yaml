@@ -1,33 +1,5 @@
-# Push, rolling schedule with a frozen interval of F = 10 minutes (frozen_F10,
-# frozen_F30, frozen_F60 differ only in F). "batch" puts the orders that
-# arrive (the daily release, an injected or a moved order) into their recorded
-# tours (one per order), routes them (U-shape) and schedules them (EDD) after the
-# committed queue of each present picker, and commits nothing. "replan"
-# schedules every planned tour by EDD onto the present pickers, keeping the
-# routes, when the pickers arrive or return from a break, when a picker becomes
-# idle, when an order arrives, at a disruption, and when the next planned tour
-# reaches the frozen interval; it commits every tour planned to start within F
-# of now. A committed tour is frozen (freeze_from: scheduled): no later decision
-# changes, moves or reorders it, and its planned duration counts in its picker's
-# availability (StateAdapter.available_from), so the replanned tours follow it.
-# The fence bounds the planned start at commit, not the realized start: a
-# committed tour waits for a tour that runs longer than planned, and for a
-# rostered break that was not requested yet when the tour was committed (the
-# plan sees a break only once requested). F = 0 commits only a tour whose picker
-# is free now, which is EDD pull. The old "rolling" (decisions/rolling.yaml)
-# lets commitments accumulate and is kept for its runs only.
-#
-# "shift_start" runs first when a picker arrives for its shift (not at the end
-# of a break): it schedules every tour not started by EDD onto the present
-# pickers, including the committed tours of a picker who left at the end of the
-# last shift with tours in its queue (it may not be rostered today), and commits
-# nothing; a rebuilt committed tour stays committed. "replan" follows at the
-# same arrival and commits within F. A picker who has asked to leave until the
-# next shift is leaving, a state no decision here lists, so nothing is
-# committed to it after the shift end. shift_start commits nothing so that the
-# reconsider time of the window belongs to replan alone: a decision's reconsider
-# runs that same decision again, and shift_start would then rebuild frozen tours
-# mid-shift.
+# Rolling schedule with a frozen interval of F = 10 minutes: EDD replans the tours not yet
+# committed and commits every tour planned to start within F; committed tours stay fixed.
 batch:
   problem_class: OBRSP
   state_information:

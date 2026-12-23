@@ -1,7 +1,7 @@
-"""Algorithm selection on the IJPE case: sweep ``select_common`` (and the earlier sweeps).
+"""Algorithm selection on the IJPE case: sweep ``select_common`` and the other selection sweeps.
 
 Per case and policy: late orders and minutes late over the week (shift-bounded, as in
-Part II), late affected orders, and for a selection how often each candidate was chosen at
+sweep part2), late affected orders, and for a selection how often each candidate was chosen at
 the pull decision ("replan") and how often the candidates' scores differed. Each policy is
 paired with every fixed policy of the same case and seed (EDD pull ``edd_pull``, EDD-SPT pull
 ``edd_spt``, give-up pull ``algo_giveup`` where it ran); sweep ``rolling_f0_check`` shows that

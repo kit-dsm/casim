@@ -1,4 +1,4 @@
-"""Resolved configurations of the S2 expanded-pilot runs."""
+"""Resolved configurations of the S2 runs of sweep selection_pilot."""
 
 import csv
 import gzip

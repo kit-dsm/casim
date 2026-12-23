@@ -1,4 +1,4 @@
-# S4 and S2+S4 with the early-released orders due at the end of Wednesday's shift (14:30); same seeds as final_rq1.
+# final_s4_due_wed without the intervals of 10 min or more.
 scenario:
   S4: {variants: S4}
   S4_full: {variants: S4_full}

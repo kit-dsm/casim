@@ -1,10 +1,5 @@
-# Push against pull under the two assumptions that set the slack of the push plans:
-# the setup times without the gaps of 10 minutes or more between tours
-# (no_long_gaps, the fit of python -m scripts.ijpe.fit --without-long-gaps) and the
-# partner's login-days as roster (staff_P). The undisrupted week and Scenario 2 under
-# EDD pull, Replan, push without reaction and push with rebalancing, 50
-# process-time seeds (those of sweep part2). The main setting runs here too, so every
-# comparison shares one code state.
+# Push against pull with setup times without long gaps and with the partner's roster: the
+# undisrupted week and S2, 50 seeds.
 setting:
   main: {}
   no_long_gaps: {source.times.fit: non_picking/week_without_long_gaps.json}

@@ -1,4 +1,4 @@
-"""Checks of the final runs and of the cases they share with earlier runs."""
+"""Checks of the final runs and of the cases they share with sweep select_common."""
 
 import csv
 import hashlib

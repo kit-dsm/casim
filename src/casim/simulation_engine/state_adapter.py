@@ -77,8 +77,8 @@ class StateAdapter:
         # after the other committed tours the decision must keep, in queue order
         # with their planned durations (not their stored planned times, which
         # the engine projected from the current tour's planned end). A tour it
-        # may rebuild is planned again and holds no time (C14, C19, C21:
-        # casim.planning.availability).
+        # may rebuild is planned again and holds no time
+        # (casim.planning.availability).
         views_by_id = {view.tour_id: view for view in tour_views}
         available_from = {}
         for resource in selected:

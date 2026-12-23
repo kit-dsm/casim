@@ -1,4 +1,4 @@
-"""Readiness forecast for Scenario 2's request (Part III), from two casim sweeps.
+"""Readiness forecast for Scenario 2's request, from two casim sweeps.
 
 ``sweep=forecast_request`` runs each case of sweep departure with a request under
 EDD pull (``decisions/algo_edd.yaml``), saves a checkpoint at the request and runs

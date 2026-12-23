@@ -36,7 +36,7 @@ def _empty_route() -> Route:
 
 
 def test_queue_keeps_the_tours_a_decision_must_keep_in_front():
-    """C24: committed tours the decision may not rebuild keep their order in front,
+    """Committed tours the decision may not rebuild keep their order in front,
     even with a later stored start; the tours it may rebuild and those it commits
     follow by planned start; a decision that may rebuild all sorts the queue."""
     manager = TourManager()

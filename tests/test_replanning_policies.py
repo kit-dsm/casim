@@ -1,4 +1,4 @@
-"""What each replanning policy of the IJPE plan does at a disruption (C6).
+"""What each replanning policy of the IJPE plan does at a disruption.
 
 One picker has three tours A, B and C holding orders 1, 2 and 3, due at
 1000, 2000 and 3000. At time 100 a truck disruption makes order 3 due at
@@ -138,7 +138,7 @@ def test_append_only_commits_a_draft_where_it_was_planned(tmp_path):
     (TourStates.PENDING, None),    # A, B, C may be rebuilt: the picker is free now
 ])
 def test_availability_counts_only_tours_the_decision_keeps(tmp_path, freeze_from, free_after):
-    # C14: a tour the decision may rebuild is planned again, so its old planned
+    # A tour the decision may rebuild is planned again, so its old planned
     # end must not delay the picker; before, a replanned queue started behind
     # itself.
     state, tours = _state(tmp_path, scheduled=3)
@@ -148,7 +148,7 @@ def test_availability_counts_only_tours_the_decision_keeps(tmp_path, freeze_from
         RevisionScope(freeze_from, Accepts.NONE))
     plan = adapter.transform_state(state, "replan", "ORSP").dynamic_warehouse_info.plan
     # Kept tours hold the picker for their planned durations in queue order from
-    # now (C21), whatever stored start the plan gave them.
+    # now, whatever stored start the plan gave them.
     durations = sum(state.tour_manager.get_tour(tours[name]).planned_end
                     - state.tour_manager.get_tour(tours[name]).planned_start for name in "ABC")
     expected = state.current_time + (durations if free_after else 0.0)

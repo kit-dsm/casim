@@ -1,14 +1,5 @@
-# Part III readiness forecast, step 2: the forecast, for the main case (request
-# at 09:30, realistic; the other cases of forecast_request are labels only). Each run continues a
-# checkpoint of sweep forecast_request (case and process-time seed) at the
-# request, with the future redrawn from the planner's belief (redraw seed r,
-# Source.resumed), and runs to Thursday 13:00 (478800 s) under EDD pull. The
-# share of rollouts whose affected orders are complete by a departure's deadline
-# is the forecast; python -m scripts.ijpe.readiness_forecast reads both sweeps.
-# A setup under way at the request ends after a draw of the belief's setups
-# longer than it has lasted. What the rollouts know beyond the planner: a pick
-# under way keeps its realized end, and the order arrivals after the request
-# stay in the run (the report counts those EDD would put first).
+# Readiness forecast, step 2: each checkpoint of forecast_request continued with the future
+# redrawn from the planner's belief, one rollout per redraw seed, to Thursday 13:00.
 case:
   realistic: {start_from: '\${scenario_dir}/outputs/forecast_request/case=realistic,seed=\${source.times.seed}/checkpoint.pkl'}
 until: 478800

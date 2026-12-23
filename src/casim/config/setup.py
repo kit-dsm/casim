@@ -103,7 +103,7 @@ def resolve(cfg: DictConfig, data_card) -> dict[str, DecisionSetup]:
         card.decision_features = {"type": "decision", "features": features}
         configured = (tuple(get_class(path) for path in raw.solver.repo.components)
                       if solver is not None else ())
-        # Pull: a picker that becomes free causes the decision (concepts.md).
+        # Pull: a picker that becomes free causes the decision.
         push_only = [component.__name__ for component in configured
                      if not getattr(component, "supports_pull", True)]
         if push_only and "PickerIdle" in model.triggers:

@@ -1,10 +1,5 @@
-# Algorithm selection against fixed algorithms in one decision configuration: the
-# decisions of algo_selection (full state, revision of tours not yet committed, commit
-# only a tour that starts now) with the replan decision's scheduler as the only
-# difference: EDD (algo_edd), EDD-SPT (algo_edd_spt), give-up (algo_giveup), or all three
-# ranked by planned tardiness, EDD first on equal scores (algo_selection). Every run of
-# a case and seed shares its process-time draws, so the four configurations pair.
-# Report: python -m scripts.ijpe.ranker_selection select_common
+# EDD, EDD-SPT, give-up and the selection among them in one decision configuration, with
+# the replan scheduler as the only difference.
 scenario:
   base: {}
   S1: {variants: S1}

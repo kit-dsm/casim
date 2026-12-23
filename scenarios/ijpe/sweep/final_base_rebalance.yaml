@@ -1,6 +1,4 @@
-# Final runs for RQ2 (notice, volume, staffing), whole study week.
-# S1: request Monday, picking deadline 09:30; S2: request Thursday, picking deadline 10:30.
-# plus2: two more pickers on the day of the request only. time: with and without the intervals of 10 min or more between tours.
+# final_base under Replan with rebalancing.
 case:
   base_p0: {}
   base_mon2: {source.roster.pickers: [21, 19, 16, 19, 15, 7]}

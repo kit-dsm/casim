@@ -1,8 +1,4 @@
-# The rolling schedule with a frozen interval, F = 10, 30 and 60 minutes, with
-# Scenario 4 read with the moved orders due at the end of Wednesday's shift (14:30;
-# see sweep part2_shift_end): S4 and S2+S4 at both volumes, seeds 0 to 49. Report:
-# python -m scripts.ijpe.report tradeoff:rolling_F_shift_end; each run is paired
-# with the undisrupted run of sweep rolling_F of the same F and seed.
+# rolling_F for S4 and S2+S4 with the moved orders due at 14:30 (see part2_shift_end).
 scenario:
   S4: {variants: S4}
   S4_full: {variants: S4_full}

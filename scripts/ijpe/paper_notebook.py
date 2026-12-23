@@ -1,7 +1,6 @@
 """Build the reporting-only IJPE notebook from saved paper exports.
 
-Run nominal_capacity and paper_exports first. This script does not invoke a
-simulation or report.
+Run nominal_capacity and paper_exports first.
 """
 
 import json

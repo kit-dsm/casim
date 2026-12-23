@@ -1,8 +1,5 @@
-# CoSy selection on the cases of the within-slot sweep: the rolling schedule with
-# F = 0 (EDD pull's orders and tours) whose decision replan chooses between EDD,
-# EDD-SPT and give-up by casim's ranker on the planned solution, objective
-# tardiness; equal scores go to EDD, the first listed candidate. Same cases and
-# seeds as within_slot, so every run pairs with EDD pull and EDD-SPT pull there.
+# The selection among EDD, EDD-SPT and give-up by planned tardiness, on the cases and seeds
+# of within_slot.
 scenario:
   base: {}
   S1: {variants: S1}

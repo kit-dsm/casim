@@ -1,4 +1,4 @@
-# Check: each weekday alone (no backlog from the previous day), two fewer pickers.
+# Each weekday alone with two fewer pickers.
 case:
   staff_minus2: {source.roster.pickers: [19, 15, 14, 17, 13, 5]}
 source.days: ["2026-04-14", "2026-04-15", "2026-04-16", "2026-04-17"]

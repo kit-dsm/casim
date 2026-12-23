@@ -1,4 +1,5 @@
-# Final lower-workload check for the S4-dependent full-volume cases.
+# S4 and S2+S4 at full volume under EDD and Selection, without the intervals of 10 min or
+# more.
 scenario:
   S4_full: {variants: S4_due_thursday_full}
   S24_full: {variants: S2_S4_due_thursday_full}

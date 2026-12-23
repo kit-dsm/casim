@@ -80,7 +80,7 @@ def test_an_advanced_departure_moves_the_deadline_of_whole_stores(plain, variant
 
 @pytest.mark.parametrize("variant, level", [("S3", "realistic"), ("S3_full", "full")])
 def test_new_store_orders_of_the_target_number_arrive_on_wednesday(plain, variant, level):
-    """The target in orders (the mail's 6 TE x share over 2.6) rounded up: one order
+    """The target in orders (the partner's 6 TE x share over 2.6) rounded up: one order
     at the realistic level, three at the full one, the first being the same."""
     source, events = _week(variant)
     count = math.ceil(target_orders(S3[1], levels(_orders())[level]))
@@ -158,7 +158,7 @@ def test_the_area_share_is_its_te_per_store_day_over_the_warehouses():
 @pytest.mark.parametrize("scenario", sorted(STORE_SCENARIOS))
 def test_whole_stores_in_neutral_order_until_the_orders_reach_the_target(scenario):
     """Both levels take the first stores of the departure in ascending store hash
-    whose orders reach the target (the mail's TE x share over 2.6), and no more; a
+    whose orders reach the target (the partner's TE x share over 2.6), and no more; a
     departure with fewer orders is taken whole (S4, full)."""
     day, hour, mail = STORE_SCENARIOS[scenario]
     orders = _orders()

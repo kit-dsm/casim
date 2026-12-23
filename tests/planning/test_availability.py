@@ -1,5 +1,5 @@
 """When a resource can begin its next tour: what is left of its current tour at
-expected times, then its breaks, then the other committed tours it keeps (C21)."""
+expected times, then its breaks, then the other committed tours it keeps."""
 
 import pytest
 
@@ -92,7 +92,7 @@ def test_breaks_follow_the_tour_and_an_absent_resource_returns():
                            PICKER) == 900.0
     # Away without a known return: no time is known.
     assert next_tour_start(700.0, ResourceFacts(0, present=False), PICKER) == 700.0
-    # Leaving until the next shift (casim C25): free when its tour ends, 30 s of
+    # Leaving until the next shift: free when its tour ends, 30 s of
     # walk from now, not now, whatever it asked for before leaving.
     walking = _started(end_time=0.0, distance=60.0, picks=[])
     for breaks in ((None,), (1800.0, None)):

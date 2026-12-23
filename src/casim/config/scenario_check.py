@@ -27,8 +27,7 @@ GROUPS = ("data_card", "decisions", "cosy_repo", "sweep", "variants")
 IGNORED = ("data", "outputs", "__pycache__", "__init__.py")
 FORBIDDEN_IMPORTS = ("casim.simulation_engine", "casim.runner", "casim.run",
                      "casim.decision_engine")
-# Scenarios not yet ported to this structure (Phase S, Task S.4); IJPE stays
-# until Task 6b.6. Each port removes its entry.
+# Scenarios not yet ported to this structure; each port removes its entry.
 NOT_PORTED: frozenset[str] = frozenset()
 
 

@@ -1,7 +1,4 @@
-# select_common under the fit without the long confirmation gaps
-# (non_picking/week_without_long_gaps.json): fixed EDD against the selection on the
-# disrupted cases at full volume where the selection chose another candidate.
-# Report: python -m scripts.ijpe.ranker_selection select_common_nogaps
+# select_common with the fit without long gaps.
 scenario:
   S2_full: {variants: S2_full}
   S4_full: {variants: S4_due_thursday_full}

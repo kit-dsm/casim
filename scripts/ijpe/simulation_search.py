@@ -1,4 +1,4 @@
-"""RQ3 scheduling selection at the S2 and S4 disruption decisions.
+"""Scheduling selection by simulation at the S2 and S4 disruption decisions.
 
 Stage A compares the original future of each fixed scheduling pipeline. Its
 checkpoint is a pending decision, so every continuation applies that decision

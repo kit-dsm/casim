@@ -1,4 +1,4 @@
-"""Every table and figure of the IJPE revision, from the outputs of ``scenarios/ijpe``'s sweeps.
+"""Every table and figure of the IJPE case, from the outputs of ``scenarios/ijpe``'s sweeps.
 
 Runs no simulation. Each part reads the run folders of its sweeps
 (``scenarios/ijpe/outputs/<sweep>/<run>/``, written by ``casim run ... +sweep=<sweep>``)
@@ -6,8 +6,9 @@ and writes CSV tables with aggregates to ``scenarios/ijpe/outputs/report/`` (ign
 and figures to ``scenarios/ijpe/outputs/report/figures/``:
 
 - ``validation``: the held-out execution-time
-  validation (sweep ``holdout``: Tables 1 and S1, Figures X and S1), the
-  system-level throughput check (sweep ``throughput``: Tables 2 and 3, Figure Y)
+  validation (sweep ``holdout``: ``execution_time_heldout`` and
+  ``execution_time_days_heldout``), the
+  system-level throughput check (sweep ``throughput``: ``system_level``)
   and the audit of the synthetic dispatch plan against the WMS
   (``dispatch_plan_audit``);
 - ``part2`` (sweeps ``part2`` and ``sensitivity``):
@@ -123,7 +124,7 @@ def present(roster, time: float) -> int:
     return int(dict(zip(roster.days, roster.pickers))[day])
 
 
-# Validation, Section 1: held-out execution time
+# Validation: held-out execution time
 #
 # Metric, the same on both sides: the time from an order's first pick confirmation to its
 # last. WMS: last ENDE_ZEIT minus first ENDE_ZEIT of the order's lines (BEGINN_ZEIT repeats
@@ -220,7 +221,8 @@ def breakdown(fit: str, day: str, cohort: pd.DataFrame, draws: pd.DataFrame) -> 
 
 
 def plot_heldout(cohort: pd.DataFrame, draws: pd.DataFrame, rows: pd.DataFrame) -> None:
-    """Figure X: (a) pooled observed against pooled held-out predictive distribution;
+    """``execution_time_heldout``: (a) pooled observed against pooled held-out predictive
+    distribution;
     (b) per-order error of the point prediction, all orders and split by a long gap."""
     plt = _plt()
     grid = np.linspace(0.02, 0.98, 97)
@@ -262,7 +264,7 @@ def plot_heldout(cohort: pd.DataFrame, draws: pd.DataFrame, rows: pd.DataFrame) 
 
 
 def plot_heldout_days(cohort: pd.DataFrame, draws: dict[str, pd.DataFrame]) -> None:
-    """Figure S1: observed and held-out predicted distribution per day."""
+    """``execution_time_days_heldout``: observed and held-out predicted distribution per day."""
     plt = _plt()
     grid = np.linspace(0.02, 0.98, 97)
     figure, axes = plt.subplots(2, 3, figsize=(7.2, 4.6), sharex=True, sharey=True)
@@ -291,7 +293,7 @@ def plot_heldout_days(cohort: pd.DataFrame, draws: dict[str, pd.DataFrame]) -> N
 
 
 def holdout_report(export: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Tables 1 and S1 (all fits, groups and days) and the routes inside the intervals."""
+    """The held-out tables (all fits, groups and days) and the routes inside the intervals."""
     holdout = runs("holdout")
     distance = GridLayout().build(CANONICAL / "layout.csv")[0].layout_network.distance_matrix
     every = pd.concat([observed(day, export, distance) for day in STUDY_DAYS])
@@ -332,7 +334,7 @@ def holdout_report(export: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     return table, route
 
 
-# Validation, Section 2: system-level throughput
+# Validation: system-level throughput
 #
 # Per study day only that day's orders, from an empty warehouse at 05:30, EDD pull (a
 # stated simulation policy, not the retailer's historical scheduling), the fit on all six
@@ -361,7 +363,7 @@ def _quantile(s: pd.Series, p: float) -> float:
 
 
 def throughput_report(export: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Table 2, Figure Y and Table 3."""
+    """Throughput tables, ``system_level`` and the busy share per day."""
     record, throughput = wms_completion(), runs("throughput")
     curves, rows = [], []
     for day in STUDY_DAYS:
@@ -403,7 +405,8 @@ def throughput_report(export: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]
 
 
 def plot_throughput(curves: pd.DataFrame, record: dict[str, pd.Series]) -> None:
-    """Figure Y: L primary, P and LG as staffing sensitivities; band: min-max over the seeds."""
+    """``system_level``: L primary, P and LG as staffing sensitivities; band: min-max over
+    the seeds."""
     plt = _plt()
     figure, axes = plt.subplots(2, 3, figsize=(7.2, 4.8), sharex=True, sharey=True)
     for ax, day in zip(axes.flat, STUDY_DAYS):
@@ -440,7 +443,7 @@ def plot_throughput(curves: pd.DataFrame, record: dict[str, pd.Series]) -> None:
 
 
 def utilisation(export: pd.DataFrame, throughput: pd.DataFrame) -> pd.DataFrame:
-    """Table 3: busy share of the shift per day, from confirmations and the runs.
+    """Busy share of the shift per day, from confirmations and the runs.
 
     WMS, for the zone logins of the day (the L population), all their records with a
     confirmation in the shift: busy is the sum of intervals between consecutive
@@ -536,7 +539,7 @@ def validation() -> None:
     dispatch_plan_audit()
 
 
-# Part II: disruptions under six policies
+# Sweep part2: disruptions under six policies
 #
 # Delta J = J(policy, scenario) - J(policy, undisrupted), paired by policy, setting and
 # seed. Inside the validity envelope are orders whose deadline lies at or before
@@ -813,7 +816,7 @@ def part2() -> None:
 
 def busy_shares(frame: pd.DataFrame, rosters: dict) -> pd.DataFrame:
     """Busy share of the undisrupted week under EDD pull per sensitivity setting, counted as
-    Table 3 counts it (``utilisation``): the sum of tour durations (setup, travel, picks,
+    the validation counts it (``utilisation``): the sum of tour durations (setup, travel, picks,
     return) over the rostered picker-days times the shift net of the planned breaks, and,
     for reference, times the whole shift. Mean and range over the seeds."""
     shift_h = SHIFT_END_H - SHIFT_START_H
@@ -889,7 +892,7 @@ def combined() -> pd.DataFrame:
 
 
 def sensitivity_table(p: pd.DataFrame, a: pd.DataFrame) -> pd.DataFrame:
-    """The sensitivity of S2 at both volumes: EDD pull and re-plan, each against its own baseline."""
+    """The sensitivity of S2 at both volumes: EDD pull and Replan, each against its own baseline."""
     rows = []
     for volume in ("realistic", "full"):
         for setting in SETTINGS:
@@ -930,7 +933,7 @@ BLUE, ORANGE, PURPLE, GREY, GREEN = "#2a78d6", "#eb6834", "#7b5ea7", "#8a8984", 
 
 def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
     """Affected orders on time by scenario and policy, one panel per volume, and the
-    sensitivity of S2 as the paired difference re-plan minus EDD pull, one panel per volume."""
+    sensitivity of S2 as the paired difference Replan minus EDD pull, one panel per volume."""
     plt = _plt()
     plt.rcParams.update({"font.size": 9.5, "axes.titlesize": 10, "legend.fontsize": 8.5})
     scenarios = ["S1", "S2", "S3", "S4", "S24"]
@@ -961,7 +964,7 @@ def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
     figure.tight_layout()
     _save(plt, figure, "final_part2")
 
-    # Paired by seed: re-plan unstarted minus EDD pull, S2 affected orders on time.
+    # Paired by seed: Replan minus EDD pull, S2 affected orders on time.
     q = p[(p["scenario"] == "S2") & p["policy"].isin(["EDD", "SUB"])]
     diff = {}
     for (volume, setting), g in q.groupby(["volume", "setting"]):
@@ -1006,7 +1009,7 @@ def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
 # Trade-off between the affected and the unaffected orders (sweep part2, or any sweep with
 # the cases of part2 and an undisrupted run per policy and seed). Each disrupted run is
 # paired with the undisrupted run of its policy and seed; the unaffected orders keep their
-# deadlines, and before the first request both runs are identical. Shift-bounded as in Part II
+# deadlines, and before the first request both runs are identical. Shift-bounded as in part2
 # (``shift_bounded``): an unaffected order is made late if it is late in the disrupted run
 # and on time in the undisrupted one, made on time if the reverse; a deadline after the
 # shift end (15:30) is neither; for those orders the report gives instead the change in how
@@ -1018,8 +1021,8 @@ def part2_figures(main_p: pd.DataFrame, p: pd.DataFrame) -> None:
 # count is already paired, so its 95 % interval is the t-interval of the per-seed values
 # across seeds.
 
-# Colours in legend order pass the dataviz skill's palette check on adjacent pairs (light);
-# on all pairs EDD and APP are close, so every policy also has its own marker.
+# Colours in legend order differ clearly between adjacent policies; of all pairs EDD
+# and APP are the closest, so every policy also has its own marker.
 TRADEOFF_POLICIES = (("EDD", BLUE, "o", "EDD pull"), ("ROL", "#1baf7a", "D", "Rolling, n = 1"),
                      ("SUB", ORANGE, "s", "Re-plan unstarted"),
                      ("APP", "#6250d6", "P", "Append only"),
@@ -1239,7 +1242,7 @@ def rolling_f0_check() -> None:
 
 
 # Push (sweeps replan_rebalance and push_sensitivity). replan_rebalance runs push with
-# replanning plus rebalancing (SR) on the cases of Part II; each disrupted run is paired with
+# replanning plus rebalancing (SR) on the cases of part2; each disrupted run is paired with
 # the undisrupted run of its policy and seed, as in part2, and SR is compared by case and
 # seed with replanning alone (SUB), rebalancing alone (REB) and EDD pull. push_sensitivity
 # runs the undisrupted week and Scenario 2 under pull and three push policies in three
@@ -1289,7 +1292,7 @@ def push() -> None:
     print(effects.to_string(index=False))
 
 
-# The policies of the manuscript's policy comparison (Append only in its appendix); REB is
+# The policies of the paper's policy comparison (Append only in its appendix); REB is
 # not part of it (its runs stay in part2).
 KPI_POLICIES = {"NOR": "No reaction", "SUB": "Replan", "SR": "Replan + rebalance",
                 "ROL": "Rolling", "EDD": "EDD pull", "APP": "Append only"}
@@ -1388,7 +1391,7 @@ def push_sensitivity() -> None:
     print(pd.DataFrame(rows).to_string(index=False))
 
 
-# Part III: departure feasibility
+# Sweep departure: departure feasibility
 #
 # One run per seed and case: Scenario 2's stores ask for the 11:00 departure. Under EDD
 # pull the group goes first whatever its deadline, as long as no other open work is due
@@ -1405,11 +1408,11 @@ def push_sensitivity() -> None:
 # present over the time to the deadline less the breaks; expected order durations are
 # the mean realized tour duration of the order over the undisrupted runs.
 
-# Exact-forecast reference (sweep exact): the cases and policies of Part II without drawn
+# Exact-forecast reference (sweep exact): the cases and policies of part2 without drawn
 # process times (source.times.process: expected), so execution uses the pickers' planning
 # model and every forecast is exact. Without drawn times the seed has no effect: the report
 # checks that the sweep's two seeds give identical outputs and reads seed 0. The drawn world
-# is Part II, setting main, 50 seeds, from the tables of ``part2``. The instance changes for
+# is part2, setting main, 50 seeds, from the tables of ``part2``. The instance changes for
 # EDD pull too (a shift's first setup becomes the mean setup), so its own change is reported.
 EXACT_MEASURES = {"aff_on_time": ("Affected orders on time (%)", 100, 0),
                   "late_shift": ("Orders late within the shift", 1, 1),
@@ -1483,8 +1486,8 @@ def exact() -> None:
 
 # The rolling schedule with a frozen interval F (decisions/frozen_F*.yaml; sweeps
 # rolling_F, 50 seeds, and rolling_F_exact, the exact-forecast world) against EDD pull,
-# paired by case and seed: drawn against part2, exact against sweep exact. Re-plan and
-# append only are reference points from the same tables. Commitment depth: at each commit,
+# paired by case and seed: drawn against part2, exact against sweep exact. Replan and
+# Append only are reference points from the same tables. Commitment depth: at each commit,
 # the committed tours of that picker waiting to start (committed, not started), the new one
 # included if it waits; commit to start: from a tour's commit to its start.
 ROLLING = {"frozen_F10": "F10", "frozen_F30": "F30", "frozen_F60": "F60"}
@@ -1629,7 +1632,7 @@ def readiness(row, base: Path) -> dict:
     open_ = unaffected[thursday & (unaffected["tour_start"].isna()
                                    | (unaffected["tour_start"] >= row.request))]
     competing = open_.loc[open_["due_date"] > due, "due_date"]
-    # The other Thursday orders, shift-bounded as in Part II (``shift_bounded``): late only
+    # The other Thursday orders, shift-bounded as in part2 (``shift_bounded``): late only
     # for a deadline within the shift, minutes stopped at the shift end; an order due after
     # the shift end and open at the end of Thursday is handed over to the late shift.
     s = shift_bounded(unaffected[thursday])

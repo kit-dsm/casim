@@ -1,8 +1,4 @@
-# The baseline week of the revision (paper Section 5.3; notebook
-# data/notebooks/paper_results.ipynb): the six recorded days as one order stream,
-# no disruption, EDD pull (the default decisions: each idle picker takes the open
-# tour due first, as the warehouse's WMS sends the next order by staging time),
-# ten process-time seeds. The settings vary one assumption each against main.
+# The undisrupted week under EDD pull, ten seeds, with one assumption changed per setting.
 setting:
   main: {}
   staff_P: {source.roster.pickers: [25, 17, 19, 20, 18, 7]}

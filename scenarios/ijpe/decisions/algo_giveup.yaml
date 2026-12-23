@@ -1,8 +1,5 @@
-# Pull with full state: the rolling schedule with a frozen interval of F = 0
-# (frozen_F10 with within_s 0). "replan" sees every present picker and every
-# planned tour and commits only a tour whose picker is free now.
-# One candidate, give-up (EDD that moves the tours it cannot finish on time to the end,
-# Moore and Hodgson): the third candidate of algo_selection as a fixed rule (sweep giveup).
+# As algo_edd, with give-up (Moore and Hodgson): tours that cannot finish on time move to
+# the end.
 batch:
   problem_class: OBRSP
   state_information:

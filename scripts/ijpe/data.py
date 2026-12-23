@@ -32,7 +32,7 @@ Prints counts and aggregates only. Three steps, in this order:
 3. The disruption selections of the experiments (the variants of scenarios/ijpe).
    Following the partner's planning convention, an order corresponds to 2.6 TE
 on average (8,182 orders = 21,286 TE), so a scenario's volume in the area is
-converted into a number of orders: the TE the partner's mail names for it (S1
+converted into a number of orders: the TE the partner names for it (S1
 120, S2 100, S3 6, S4 200) times the area's share, over 2.6. Two levels:
 
 - ``realistic``: the area's share of a warehouse volume (``area_share``). The
@@ -40,7 +40,7 @@ converted into a number of orders: the TE the partner's mail names for it (S1
   Thursday, against about 200 warehouse-wide), so its share is the area's TE
   per store and day (2.6 times its orders over its store-days, Monday to
   Thursday) over the warehouse's (about 4,500 TE for about 200 stores a day,
-  submitted manuscript, Section 4.1): 0.17. The partner's 32 % is a share of
+  the paper's case description): 0.17. The partner's 32 % is a share of
   picks, not of TE;
 - ``full``: share 1, all of it in the area (a stress test).
 
@@ -160,11 +160,11 @@ def canonical() -> None:
 
 
 TE_PER_ORDER = 2.6     # the partner's planning convention: TE of the average order
-WAREHOUSE_TE_PER_DAY = 4500      # submitted manuscript, Section 4.1: about 4,500 roll containers
+WAREHOUSE_TE_PER_DAY = 4500      # the paper's case description: about 4,500 roll containers
 WAREHOUSE_STORES_PER_DAY = 200   # ... a day for approximately 200 customers
 TYPICAL_DAYS = ("2026-04-13", "2026-04-14", "2026-04-15", "2026-04-16")  # Monday to Thursday
-FULL = 1.0             # the full warehouse volume: all of the mail's TE in the area
-STORE_SCENARIOS = {  # day, departure hour of the selected stores, TE of the mail
+FULL = 1.0             # the full warehouse volume: all of the partner's TE in the area
+STORE_SCENARIOS = {  # day, departure hour of the selected stores, TE the partner names
     "S1": ("2026-04-13", 14, 120),
     "S2": ("2026-04-16", 14, 100),
     "S4": ("2026-04-16", 10, 200),
@@ -190,7 +190,7 @@ def area_share(orders: pd.DataFrame) -> float:
 
 
 def levels(orders: pd.DataFrame) -> dict[str, float]:
-    """Share of the mail's TE in the area per volume level."""
+    """Share of the partner's TE in the area per volume level."""
     return {"realistic": area_share(orders), "full": FULL}
 
 

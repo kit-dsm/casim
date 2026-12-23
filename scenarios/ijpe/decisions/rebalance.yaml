@@ -1,19 +1,4 @@
-# Push with rebalancing: no reaction, plus one
-# correction. "batch" and "plan" are those of no_reaction.yaml: the drafts of
-# the orders that arrive, and the shift-start plan (PickerArrival; a return
-# from a break is BreakEnd and does not run it) that schedules every unstarted
-# tour by EDD onto the present pickers and commits it. "rebalance" runs the
-# same plan when a picker becomes idle while a tour is still waiting
-# (PickerIdle, NbrBatchesCondition): the committed, unstarted tours are
-# re-sorted by EDD onto the present pickers, so an idle picker takes over work
-# queued behind another. No decision runs at a disruption; a changed due date
-# or a moved or injected order counts at the next rebalance or shift start.
-# Against no_reaction: the value of rebalancing; against replan: the value
-# of reacting at once instead of at the next idle moment; against rolling:
-# committing the day instead of the next tour.
-#
-# Forecast start times: a committed tour starts as soon as its picker is free,
-# so the queue order is the plan.
+# As no_reaction, and an idle picker takes over committed tours waiting behind another picker.
 batch:
   problem_class: OBRSP
   state_information:

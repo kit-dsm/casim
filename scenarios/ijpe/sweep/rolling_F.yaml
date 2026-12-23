@@ -1,8 +1,4 @@
-# The rolling schedule with a frozen interval (decisions/rolling_F*.yaml), F = 10, 30
-# and 60 minutes, on the cases of Part II, 50 process-time seeds (those of sweep part2).
-# Report: python -m scripts.ijpe.report rolling (against EDD pull of part2, paired by
-# case and seed) and tradeoff:rolling_F. Each disrupted run is paired with the
-# undisrupted run of the same F and seed.
+# Frozen intervals of 10, 30 and 60 minutes on the cases and seeds of part2.
 scenario:
   base: {}
   S1: {variants: S1}

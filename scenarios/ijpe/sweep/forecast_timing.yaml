@@ -1,6 +1,5 @@
-# Wall-clock time of one readiness forecast: the 50 rollouts of forecast_rollouts for one
-# label run (main case, seed 0). Time the sweep itself, for example
-#   time casim run scenarios/ijpe sweep=forecast_timing --workers 10
+# Wall-clock time of one readiness forecast (50 rollouts of one label run), for example
+#  time casim run scenarios/ijpe sweep=forecast_timing --workers 10
 case:
   realistic: {start_from: '\${scenario_dir}/outputs/forecast_request/case=realistic,seed=\${source.times.seed}/checkpoint.pkl'}
 until: 478800

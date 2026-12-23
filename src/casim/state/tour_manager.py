@@ -55,7 +55,7 @@ class TourManager:
             self._active_picker_tour[picker_id] = None
 
     def arrange_queue(self, picker_id: int, movable) -> None:
-        """Order a resource's queue after a decision (C24): the committed tours the
+        """Order a resource's queue after a decision: the committed tours the
         decision must keep stay in front in their order; the tours it may rebuild
         and those it committed follow, by the start it planned. ``movable`` is
         None when the decision may rebuild every committed tour."""
