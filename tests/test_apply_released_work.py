@@ -13,10 +13,10 @@ from types import SimpleNamespace
 import pytest
 from ware_ops_algos.algorithms import BatchObject
 from ware_ops_algos.domain_models import Order
-from casim.planning.commands import CancelTour, ReplaceSuffix, ViolationCode
+from casim.planning.commands import CancelTour, CommitTour, ReplaceSuffix, ViolationCode
 from casim.planning.lifecycle import TourStates
 
-from casim.state.apply import CommandViolation, _take_from_pick_lists, check
+from casim.state.apply import CommandViolation, _take_from_pick_lists, apply, check
 from casim.state.order_manager import OrderManager
 
 
@@ -72,3 +72,21 @@ def test_taking_part_of_a_pick_list_returns_the_rest_to_the_order_buffer():
     state.order_manager.clear_order_buffer_by_ids([11])
     assert state.order_manager.get_pick_list_buffer() == []
     assert [order.order_id for order in state.order_manager.get_order_buffer()] == [12]
+
+
+def test_a_decision_can_cancel_one_tour_and_commit_another(monkeypatch):
+    state = _state()
+    tours = state.tour_manager.tours
+    for tour in tours.values():
+        tour.assigned_resource, tour.planned_start, tour.planned_end = 0, 0.0, 1.0
+    committed = []
+    state.tour_manager.cancel_tour = tours.pop
+    state.tour_manager.advance = lambda tour_id, status: committed.append((tour_id, status))
+    state.tour_manager.arrange_queue = lambda picker_id, movable: None
+    state.tour_source = {}
+    state.tracker = SimpleNamespace(on_commit=lambda *args: None)
+    state.resource_manager = SimpleNamespace(bump_version=lambda _: None, version=lambda _: 1)
+    monkeypatch.setattr("casim.state.apply.check", lambda *args: None)
+    dispatch, = apply(state, (CancelTour(2), CommitTour(1)))
+    assert committed == [(1, TourStates.SCHEDULED)]
+    assert dispatch.picker_id == 0

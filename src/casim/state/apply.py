@@ -144,9 +144,9 @@ def apply(state: State, commands: tuple[Command, ...],
             state.tour_source[tour_id] = source
             created_ids.append(tour_id)
         elif isinstance(command, CancelTour):
-            committed = state.tour_manager.get_tour(command.tour_id).status is TourStates.SCHEDULED
+            queued = state.tour_manager.get_tour(command.tour_id).status is TourStates.SCHEDULED
             tour = state.tour_manager.cancel_tour(command.tour_id)
-            if committed:
+            if queued:
                 queue_changed(tour.assigned_resource)
             if state.tour_source.pop(tour.tour_id, "orders") == "pick_list":
                 state.order_manager.add_pick_list_to_buffer(tour.batch)
