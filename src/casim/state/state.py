@@ -1,5 +1,5 @@
 from ware_ops_algos.algorithms import Route, WarehouseOrder, BatchObject, ScheduledJob
-from ware_ops_algos.domain_models import LayoutData, Articles, StorageLocations, Resources, WarehouseInfo, PlannerInformation, Dock
+from ware_ops_algos.domain_models import LayoutData, Articles, StorageLocations, Resources, WarehouseInfo, PlannerInformation
 from casim.planning.lifecycle import TourStates
 
 from .order_manager import OrderManager
@@ -7,7 +7,6 @@ from .resource_manager import ResourceManager
 from .tour_manager import TourManager
 from .layout_manager import LayoutManager
 from .storage_manager import StorageManager
-from .dock_manager import DockManager
 from ..outputs.tracker import ExperimentTracker
 
 
@@ -25,7 +24,6 @@ class State:
                  active_objective,
                  warehouse_info: WarehouseInfo | None = None,
                  information: PlannerInformation | None = None,
-                 dock: Dock | None = None,
                  truth=None):
         # time is a float (simulation time units)
         self.current_time: float = 0.0
@@ -39,7 +37,6 @@ class State:
         self.order_manager = OrderManager()
         self.tour_manager = TourManager()
         self.layout_manager = LayoutManager(layout=layout)
-        self.dock_manager = DockManager(dock)
 
         self._layout = layout
         self._articles = articles

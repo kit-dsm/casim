@@ -21,7 +21,6 @@ from casim.simulation_engine.event_logger import EventLogger
 from casim.simulation_engine.conditions import Condition
 from casim.simulation_engine.state_adapter import StateAdapter
 from casim.state import State
-from casim.state.views import OperationsView
 
 
 logger = logging.getLogger(__name__)
@@ -80,7 +79,6 @@ class SimulationEngine:
             active_objective=domain.objective,
             warehouse_info=domain.warehouse_info,
             information=domain.information,
-            dock=domain.dock,
             truth=getattr(domain, "truth", None),
         )
         self.state.travel = self.travel
@@ -99,12 +97,6 @@ class SimulationEngine:
 
     def add_event(self, event: Event):
         heapq.heappush(self.events, event)
-
-    def _operations(self) -> OperationsView:
-        return OperationsView(
-            n_staged_pallets=self.state.dock_manager.n_staged_pallets,
-            dock_capacity=self.state.dock_manager.capacity,
-        )
 
     def _due(self, decision: str, cause: str | None,
              reason: ReconsiderReason | None = None) -> None:
@@ -138,7 +130,7 @@ class SimulationEngine:
                                   reconsider=tuple(sorted(reasons, key=lambda item: item.value)))
                 snapshot.dynamic_warehouse_info = replace(dynamic, context=context)
                 conditions = self.conditions_map.get(decision, ())
-                solve = (all(condition.get_decision(snapshot, self._operations())
+                solve = (all(condition.get_decision(snapshot)
                              for condition in conditions)
                          or ReconsiderReason.WAIT in reasons)
                 snapshot.dynamic_warehouse_info = replace(

@@ -28,9 +28,6 @@
     },
     "total_distance": 772.0,
     "total_delayed": 0,
-    "dock_utilization": {
-      "772.0": 1
-    },
     "total_tour_times": 772.0,
     "picks_per_hour": 69.94818652849742,
     "total_processing_time": 772.0

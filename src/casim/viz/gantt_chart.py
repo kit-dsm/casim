@@ -19,31 +19,13 @@ def gantt_chart(tracker, title="Picker Schedule") -> go.Figure:
 
     y_makespans = [makespan for _, makespan in avg_makespan]
     x_tour_finish_times = [time for time, _ in avg_makespan]
-    dock_util_time = tracker.dock_utilization
-    x_timestamps = [x for x, _ in dock_util_time]
-    y_dock_capacity = [y for _, y in dock_util_time]
 
     fig = make_subplots(
-        rows=3,
+        rows=2,
         cols=1,
         shared_xaxes=True,
         vertical_spacing=0.04,
-        row_heights=[0.25, 0.25, 0.5],   # top line plot, bottom gantt
-    )
-
-    # Dock-capacity line plot (top)
-    fig.add_trace(
-        go.Scatter(
-            x=x_timestamps,
-            y=y_dock_capacity,
-            mode="lines+markers",
-            name="Dock Fill Level",
-            line=dict(color="#f97316", width=3),
-            marker=dict(size=5),
-            hovertemplate="Time: %{x}<br>Fill Level: %{y}<extra></extra>",
-        ),
-        row=1,
-        col=1,
+        row_heights=[0.3, 0.7],   # top line plot, bottom gantt
     )
 
     fig.add_trace(
@@ -56,7 +38,7 @@ def gantt_chart(tracker, title="Picker Schedule") -> go.Figure:
             marker=dict(size=5),
             hovertemplate="Time: %{x}<br>Avg. Makespan: %{y}<extra></extra>",
         ),
-        row=2,
+        row=1,
         col=1,
     )
 
@@ -73,7 +55,7 @@ def gantt_chart(tracker, title="Picker Schedule") -> go.Figure:
                 hoverinfo="text",
                 showlegend=False,
             ),
-            row=3,
+            row=2,
             col=1,
         )
 
@@ -98,7 +80,7 @@ def gantt_chart(tracker, title="Picker Schedule") -> go.Figure:
                 hoverinfo="text",
                 showlegend=False,
             ),
-            row=3,
+            row=2,
             col=1,
         )
 
@@ -113,21 +95,15 @@ def gantt_chart(tracker, title="Picker Schedule") -> go.Figure:
     )
 
     fig.update_yaxes(
-        title_text="Dock Fill Level",
-        row=1,
-        col=1,
-    )
-
-    fig.update_yaxes(
         title_text="Avg. Makespan",
-        row=2,
+        row=1,
         col=1,
     )
     fig.update_xaxes(
         title_text="Time",
         gridcolor="#1e293b",
         zeroline=False,
-        row=3,
+        row=2,
         col=1,
     )
 
@@ -135,7 +111,7 @@ def gantt_chart(tracker, title="Picker Schedule") -> go.Figure:
 
     fig.update_yaxes(
         autorange="reversed",
-        row=3,
+        row=2,
         col=1,
     )
 
