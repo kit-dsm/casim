@@ -30,8 +30,7 @@ class KPILogger(EventLogger):
                 f"tours={len(t.completed_tours):>4d}  avg_batch={t.average_batch_size:.2f}  "
                 f"dist={sum(t.distance_by_picker.values()):.0f}, "
                 f"on_time_ratio={100 * t.on_time_ratio:.1f}% "
-                f"delayed_ratio={100 * t.delayed_ratio:.1f} "
-                f"dock_fill={sim.state.dock_manager.n_staged_pallets}")
+                f"delayed_ratio={100 * t.delayed_ratio:.1f}")
 
     def on_done(self, sim) -> None:
         logger.info("%s", format_summary(summary(sim.state)))
@@ -62,7 +61,6 @@ def summary(state: State) -> dict:
         "absent_time_by_picker": dict(t.absent_time_by_picker),
         "total_distance": sum(t.distance_by_picker.values()),
         "total_delayed": t.total_delayed,
-        "dock_utilization": dict(t.dock_utilization),
         "total_tour_times": sum(t.process_times),
         "picks_per_hour": total_lines / horizon_h if horizon_h else 0.0,
         "total_processing_time": t.total_processing_time,
@@ -70,20 +68,17 @@ def summary(state: State) -> dict:
 
 
 def timeline(tracker: ExperimentTracker) -> dict:
-    """The time series of ``tracker.json`` (plots of the dock and utilisation)."""
+    """The time series of ``tracker.json`` (plots of the utilisation)."""
     return {
         "distance_by_picker": dict(tracker.distance_by_picker),
         "idle_time_by_picker": dict(tracker.idle_time_by_picker),
         "idle_intervals": tracker.idle_intervals,
         "completed_tours": [tour.to_dict() for tour in tracker.completed_tours],
-        "truck_departures": tracker.truck_departures,
-        "dock_utilization": tracker.dock_utilization,
         "batch_buffer": tracker.batch_buffer,
         "avg_makespan": tracker.avg_makespan,
         "all_delayed": tracker.all_delayed,
         "all_on_time": tracker.all_on_time,
         "avg_utilization": tracker.picker_utilization,
-        "delayed_tours_exp_finish": tracker.delayed_expected_finish,
         "total_processing_time": tracker.total_processing_time,
     }
 

@@ -254,39 +254,6 @@ class TruckDisruption(Event):
         state.order_revision += 1
         return []
 
-class TruckArrival(Event):
-    def __init__(self, time: float, wait_buffer=0):
-        super().__init__(time)
-        self.wait_buffer = wait_buffer
-
-    def handle(self, state: 'State') -> list['Event']:
-        return []
-
-class TruckDeparture(Event):
-
-    priority_score = 1
-
-    def __init__(self, time, capacity):
-        super().__init__(time)
-        self.capacity = capacity
-
-    def handle(self, state: 'State') -> list['Event']:
-        ts_delayed = []
-        ts_in_progress = []
-        ts_expected_finish = []
-        for t_id, t in state.tour_manager.all_tours.items():
-            if t.status == TourStates.STARTED:
-                ts_in_progress.append(t_id)
-                if t.batch.earliest_due_date == self.time:
-                    ts_delayed.append(t_id)
-                    ts_expected_finish.append(t.planned_end)
-
-        state.tracker.on_truck_departure_delays(self.time, ts_delayed, ts_expected_finish)
-        if self.capacity:
-            state.dock_manager.release_pallets(self.capacity)
-            logger.warning("released %d pallets", self.capacity)
-        return []
-
 
 class WMSRun(Event):
     def __init__(self, time):
@@ -509,8 +476,6 @@ class TourEnd(BaseTourEvent):
                 else:
                     on_time.append(o_id)
 
-        state.dock_manager.stage_pallets(state.dock_manager.pallets_per_tour)
-        n_pallets_dock = state.dock_manager.n_staged_pallets
         n_lines = len(tour.completed_picks)
         state.tracker.on_tour_end(tour.tour_id,
                                   tour.actual_start,
@@ -519,7 +484,6 @@ class TourEnd(BaseTourEvent):
                                   tour.assigned_resource,
                                   on_time,
                                   delayed,
-                                  n_pallets_dock,
                                   n_lines)
         return [Dispatch(self.time, res.id, state.resource_manager.version(res.id))]
 

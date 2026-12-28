@@ -36,8 +36,6 @@ class ExperimentTracker:
         self._horizon_end: float | None = None
         self.pick_durations_by_picker: dict[int, list[float]] = defaultdict(list)
         self.completed_tours: list[CompletedTour] = []
-        self.truck_departures: list[tuple[float, int]] = []
-        self.dock_utilization: list[tuple[float, int]] = []
         self.batch_buffer: list[tuple[float, int]] = []
         self.avg_makespan: list[tuple[float, float]] = []
         self.picker_utilization: list[tuple[float, float]] = []
@@ -45,8 +43,6 @@ class ExperimentTracker:
         self.all_on_time = []
         self.n_pickers: int = n_pickers
         self.process_times: list[float] = []
-        # truck departure: (time, delayed_tour_ids, expected_finished_time)
-        self.delayed_expected_finish: list[tuple[float, list[int], list[float]]] = []
         # shifted orders: [(order_id, from, to)]
         self.shifted_orders: list[tuple[str, float, float]] = []
         # ingested orders [(order_id, due_at)]
@@ -132,7 +128,6 @@ class ExperimentTracker:
                     picker_id,
                     on_time,
                     delayed,
-                    n_pallets_dock,
                     n_lines):
         self.completed_tours.append(CompletedTour(
             tour_id=tour_id, start=start_time, end=end_time, order_ids=list(order_ids),
@@ -141,20 +136,13 @@ class ExperimentTracker:
             self.all_delayed.append(delayed_order_id)
         for on_time_order_id in on_time:
             self.all_on_time.append(on_time_order_id)
-        self.dock_utilization.append((end_time, n_pallets_dock))
         self.avg_makespan.append((end_time, self.average_tour_makespan))
         util = self.current_utilization(end_time)
         self.picker_utilization.append((end_time, util))
         self.process_times.append(end_time - start_time)
 
-    def on_truck_departure(self, time, capacity):
-        self.truck_departures.append((time, capacity))
-
     def on_batch_arrival(self, time, batch_buffer):
         self.batch_buffer.append((time, batch_buffer))
-
-    def on_truck_departure_delays(self, time, open_tours, expected_finish_times):
-        self.delayed_expected_finish.append((time, open_tours, expected_finish_times))
 
     def on_volume_shift(self, order_nr, from_time, to_time):
         self.shifted_orders.append((order_nr, from_time, to_time))
