@@ -3,7 +3,7 @@
 A release can be made from `main` at any time if
 
 - the tests pass,
-- `CHANGELOG.md` lists every change since the last release and names the results that change,
+- `CHANGELOG.md` names the changes that affect results or the interface,
 - the recorded results are unchanged, or `CHANGELOG.md` explains the change (rule 4 in `AGENTS.md`),
 - no known error was introduced since the last release.
 
@@ -15,7 +15,7 @@ The changes decide the version, see [Semantic Versioning](https://semver.org). B
 ## Steps
 
 1. Set the version in `pyproject.toml`, `uv.lock` and `CITATION.cff`, and the date in `CITATION.cff`.
-2. Replace "Unreleased" in `CHANGELOG.md` by the version and the date.
+2. Write the changes with the version and the date into `CHANGELOG.md`. The first release creates the file.
 3. Merge this into `main` and set the tag `vX.Y.Z`.
 4. Create the release on GitHub with the text from `CHANGELOG.md`.
 
